@@ -1,0 +1,239 @@
+:root {
+  font-family: Inter, "Segoe UI", Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  background: #ffffff;
+  color: #111111;
+}
+
+.header {
+    position: relative;
+    width: 100%;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: center;
+    min-height: 112px;
+    padding: 8px 24px;
+    background: #ffffff;
+    border-bottom: 4px solid #d71920;
+    gap: 16px;
+    z-index: 20;
+}
+
+.header .brand-link {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    width: 100%;
+    height: 96px;
+}
+
+.header .brand-logo {
+    display: block;
+    height: 96px;
+    width: 100%;
+    max-width: 730px;
+    object-fit: contain;
+    object-position: left center;
+}
+
+.nav-brand {
+    justify-self: center;
+    color: #10345b;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(16px, 2vw, 25px);
+    font-weight: 900;
+    line-height: 1.1;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    background: linear-gradient(100deg, #10345b 10%, #d71920 90%);
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.nav {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    padding: 0;
+    min-width: max-content;
+}
+
+.nav a,
+.nav button {
+  color: #111111;
+  text-decoration: none;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.nav > a {
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.nav > a:hover {
+  color: #d71920;
+}
+
+.user-menu {
+  position: relative;
+}
+
+.user-menu-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #d71920;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  background: #fff;
+}
+
+.user-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  background: #ffffff;
+  border: 1px solid #dddddd;
+  border-radius: 8px;
+  min-width: 140px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 10;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.user-menu-panel a,
+.user-menu-panel button {
+  padding: 8px 10px;
+  border-radius: 6px;
+  text-align: left;
+  color: #111111;
+}
+
+.user-menu-panel a:hover,
+.user-menu-panel button:hover {
+  background: #f3f3f3;
+  color: #d71920;
+}
+
+:root[data-theme="dark"] body {
+  background: #111827;
+  color: #e5e7eb;
+}
+
+:root[data-theme="dark"] .header {
+  background: #1f2937;
+}
+
+:root[data-theme="dark"] .user-menu-panel {
+  background: #1f2937;
+  border-color: #374151;
+}
+
+:root[data-theme="dark"] .nav a,
+:root[data-theme="dark"] .nav button,
+:root[data-theme="dark"] .user-menu-panel a,
+:root[data-theme="dark"] .user-menu-panel button {
+  color: #e5e7eb;
+}
+
+:root[data-theme="dark"] .user-menu-button {
+  background: #1f2937;
+}
+
+:root[data-theme="dark"] .user-menu-panel a:hover,
+:root[data-theme="dark"] .user-menu-panel button:hover,
+:root[data-theme="dark"] .user-menu-panel button[aria-pressed="true"] {
+  background: #374151;
+  color: #ffffff;
+}
+
+@media (max-width: 760px) {
+  .header {
+    min-height: 82px;
+    height: 82px;
+    padding: 5px 10px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .header .brand-logo {
+    height: 72px;
+    width: 100%;
+    max-width: 100%;
+    object-position: left center;
+  }
+
+  .header .brand-link {
+    height: 72px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .nav-brand {
+    max-width: 100%;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: clamp(11px, 2.8vw, 30px);
+    letter-spacing: 0.035em;
+  }
+
+  .nav {
+    gap: 4px;
+  }
+
+  .nav > a {
+    padding: 8px 4px;
+    font-size: 12px;
+  }
+
+  .user-menu-button {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .header {
+    min-height: 72px;
+    height: 72px;
+    padding: 4px 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  .header .brand-logo {
+    height: 64px;
+  }
+
+  .header .brand-link {
+    height: 64px;
+  }
+
+  .nav-brand {
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+}

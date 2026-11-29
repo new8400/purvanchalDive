@@ -1,0 +1,863 @@
+const path = require("node:path");
+require("dotenv").config({ path: path.join(__dirname, ".env") });
+
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
+const dns = require("node:dns");
+const fs = require("node:fs");
+const { randomBytes } = require("node:crypto");
+const multer = require("multer");
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+const app = express();
+const port = 7000;
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET must be set in the backend environment.");
+}
+const uploadDirectory = path.join(__dirname, "uploads");
+const imageExtensions = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+};
+fs.mkdirSync(uploadDirectory, { recursive: true });
+
+const imageUpload = multer({
+  storage: multer.diskStorage({
+    destination: uploadDirectory,
+    filename(req, file, callback) {
+      callback(
+        null,
+        `${randomBytes(16).toString("hex")}${imageExtensions[file.mimetype]}`,
+      );
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter(req, file, callback) {
+    if (!imageExtensions[file.mimetype]) {
+      return callback(new Error("Choose a JPEG, PNG, GIF, or WebP image."));
+    }
+
+    callback(null, true);
+  },
+});
+
+app.use(express.json());
+app.use(cors());
+app.use("/uploads", express.static(uploadDirectory));
+
+const newschema = new mongoose.Schema({
+  Title: String,
+  ImageURL: String,
+  Description: String,
+  hashtags: { type: [String], default: [] },
+  city: String,
+  Category: String,
+  likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+  comments: [
+    {
+      user: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true,
+      },
+      text: { type: String, required: true, trim: true, maxlength: 2000 },
+      createdAt: { type: Date, default: Date.now },
+      likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      replies: [
+        {
+          user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+          },
+          text: { type: String, required: true, trim: true, maxlength: 1000 },
+          createdAt: { type: Date, default: Date.now },
+          parentReplyId: { type: mongoose.Schema.Types.ObjectId, default: null },
+          likes: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+        },
+      ],
+      reports: [
+        {
+          user: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            required: true,
+          },
+          reason: { type: String, trim: true, maxlength: 500 },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+    },
+  ],
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+});
+const news = mongoose.model("Blog", newschema);
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    password: { type: String, required: true },
+  },
+  { timestamps: true },
+);
+const user = mongoose.model("User", userSchema);
+const commentReportSchema = new mongoose.Schema(
+  {
+    news: { type: mongoose.Schema.Types.ObjectId, ref: "Blog", required: true },
+    commentId: { type: String, required: true },
+    commentText: { type: String, required: true },
+    commentOwner: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    targetType: {
+      type: String,
+      enum: ["comment", "reply"],
+      default: "comment",
+    },
+    reportedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    reason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: "No reason provided",
+    },
+    status: { type: String, enum: ["open", "reviewed"], default: "open" },
+  },
+  { timestamps: true },
+);
+commentReportSchema.index(
+  { news: 1, commentId: 1, reportedBy: 1 },
+  { unique: true },
+);
+const commentReport = mongoose.model("CommentReport", commentReportSchema);
+
+function requireUserOrAdmin(req, res, next) {
+  const authorization = req.headers.authorization;
+  const token = authorization?.startsWith("Bearer ")
+    ? authorization.slice(7)
+    : null;
+
+  if (!token) {
+    return res.status(401).json({ message: "Login required" });
+  }
+
+  try {
+    const decoded = jwt.verify(token, jwtSecret);
+
+    if (decoded.role === "admin") {
+      req.admin = decoded;
+    } else {
+      req.user = decoded;
+    }
+
+    next();
+  } catch (error) {
+    return res.status(401).json({ message: "Invalid or expired token" });
+  }
+}
+
+function requireRegularUser(req, res, next) {
+  requireUserOrAdmin(req, res, () => {
+    if (!req.user) {
+      return res.status(403).json({ message: "A user account is required" });
+    }
+
+    next();
+  });
+}
+
+function requireAdmin(req, res, next) {
+  requireUserOrAdmin(req, res, () => {
+    if (!req.admin) {
+      return res.status(403).json({ message: "Admin access required" });
+    }
+
+    next();
+  });
+}
+
+function handleImageUpload(req, res, next) {
+  imageUpload.single("image")(req, res, (error) => {
+    if (error instanceof multer.MulterError) {
+      const message =
+        error.code === "LIMIT_FILE_SIZE"
+          ? "Image must be 5 MB or smaller."
+          : "Image upload failed.";
+      return res.status(400).json({ message });
+    }
+
+    if (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    next();
+  });
+}
+
+function normalizeHashtags(value) {
+  if (typeof value !== "string") return [];
+
+  return [
+    ...new Set(
+      value
+        .split(/[\s,]+/)
+        .map((tag) =>
+          tag
+            .replace(/^#+/, "")
+            .replace(/[^\p{L}\p{N}_]/gu, "")
+            .toLowerCase(),
+        )
+        .filter(Boolean),
+    ),
+  ];
+}
+
+app.get("/admin/reports", requireAdmin, async (req, res) => {
+  try {
+    const reports = await commentReport
+      .find()
+      .populate("news", "Title")
+      .populate("commentOwner", "name email")
+      .populate("reportedBy", "name email")
+      .sort({ createdAt: -1 });
+
+    res.json(reports);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Reports could not be loaded" });
+  }
+});
+
+app.patch("/admin/reports/:id", requireAdmin, async (req, res) => {
+  try {
+    const report = await commentReport.findByIdAndUpdate(
+      req.params.id,
+      { status: "reviewed" },
+      { new: true },
+    );
+
+    if (!report) {
+      return res.status(404).json({ message: "Report not found" });
+    }
+
+    res.json({ id: report._id, status: report.status });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Report could not be updated" });
+  }
+});
+
+app.post("/auth/signup", async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+    if (!name || !email || !password || password.length < 6) {
+      return res.status(400).json({
+        message:
+          "Name, email and a password of at least 6 characters are required",
+      });
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const existingUser = await user.findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return res.status(409).json({ message: "Email is already registered" });
+    }
+
+    const newUser = await user.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password: await bcrypt.hash(password, 12),
+    });
+
+    res.status(201).json({ message: "Signup successful", userId: newUser._id });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Signup failed" });
+  }
+});
+
+app.post("/auth/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const existingUser = await user.findOne({
+      email: email?.toLowerCase().trim(),
+    });
+    const isPasswordValid = existingUser
+      ? await bcrypt.compare(password, existingUser.password)
+      : false;
+
+    if (!existingUser || !isPasswordValid) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
+    const token = jwt.sign(
+      { userId: existingUser._id.toString(), role: "user" },
+      jwtSecret,
+      { expiresIn: "2h" },
+    );
+
+    res.json({
+      token,
+      user: {
+        id: existingUser._id,
+        name: existingUser.name,
+        email: existingUser.email,
+      },
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Login failed" });
+  }
+});
+
+app.post(
+  "/post",
+  requireUserOrAdmin,
+  handleImageUpload,
+  async function (req, res) {
+    try {
+      const hashtags = normalizeHashtags(req.body.hashtags);
+      const description = [
+        req.body.description?.trim(),
+        hashtags.map((tag) => `#${tag}`).join(" "),
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      const newNews = new news({
+        Title: req.body.title,
+        Description: description,
+        ImageURL: req.file
+          ? `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`
+          : req.body.ImageURL || req.body.img,
+        hashtags,
+        city: req.body.city,
+        Category: req.body.category,
+        createdBy: req.user?.userId || null,
+      });
+      await newNews.save();
+      res.send("user created successfully");
+    } catch (error) {
+      res.status(500).json({ message: "News could not be created" });
+    }
+  },
+);
+app.get("/get", async (req, res) => {
+  try {
+    const page = Math.max(Number.parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(
+      Math.max(Number.parseInt(req.query.limit, 10) || 6, 1),
+      50,
+    );
+    const search = req.query.search?.trim();
+    const filter = {};
+    const tag = req.query.tag?.replace(/^#/, "").trim().toLowerCase();
+
+    if (search) {
+      const searchRegex = new RegExp(search, "i");
+      filter.$or = [
+        { Title: searchRegex },
+        { Description: searchRegex },
+        { city: searchRegex },
+        { Category: searchRegex },
+      ];
+    }
+
+    if (req.query.city) filter.city = req.query.city;
+    if (req.query.category) filter.Category = req.query.category;
+    if (tag) filter.hashtags = tag;
+
+    const [data, total] = await Promise.all([
+      news
+        .find(filter)
+        .select("-comments.replies -comments.reports")
+        .sort({ _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit),
+      news.countDocuments(filter),
+    ]);
+
+    res.json({
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "News could not be loaded" });
+  }
+});
+app.delete("/delete/:id", requireUserOrAdmin, async (req, res) => {
+  try {
+    const item = await news.findById(req.params.id);
+    if (!item) {
+      return res.status(404).json({ message: "News not found" });
+    }
+
+    const canDelete =
+      req.admin?.role === "admin" ||
+      item.createdBy?.toString() === req.user?.userId;
+
+    if (!canDelete) {
+      return res.status(403).json({
+        message: "You can only delete your own news",
+      });
+    }
+
+    await news.findByIdAndDelete(req.params.id);
+    res.json({
+      message: "news deleted successfully",
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      message: "delete failed",
+    });
+  }
+});
+app.put("/update/:id", requireUserOrAdmin, async (req, res) => {
+  try {
+    const item = await news.findById(req.params.id);
+    if (!item) {
+      return res.status(404).json({ message: "News not found" });
+    }
+
+    const canUpdate =
+      req.admin?.role === "admin" ||
+      item.createdBy?.toString() === req.user?.userId;
+
+    if (!canUpdate) {
+      return res.status(403).json({
+        message: "You can only update your own news",
+      });
+    }
+
+    const updatedNews = await news.findByIdAndUpdate(
+      req.params.id,
+      {
+        Title: req.body.title,
+        ImageURL: req.body.ImageURL || req.body.img,
+        Description: req.body.description,
+        city: req.body.city,
+        Category: req.body.category,
+      },
+      { new: true },
+    );
+
+    res.json(updatedNews);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      message: "Update failed",
+    });
+  }
+});
+app.get("/get/:id", async (req, res) => {
+  try {
+    const data = await news
+      .findById(req.params.id)
+      .select("-comments.reports")
+      .populate("comments.user", "name")
+      .populate("comments.replies.user", "name");
+
+    if (!data) {
+      return res.status(404).json({ message: "News not found" });
+    }
+
+    res.json(data);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({
+      message: "News not found",
+    });
+  }
+});
+
+app.post("/get/:id/like", requireRegularUser, async (req, res) => {
+  try {
+    const item = await news.findById(req.params.id);
+    if (!item) {
+      return res.status(404).json({ message: "News not found" });
+    }
+
+    const userId = req.user.userId;
+    const alreadyLiked = item.likes.some(
+      (likedUserId) => likedUserId.toString() === userId,
+    );
+    if (alreadyLiked) {
+      item.likes.pull(userId);
+    } else {
+      item.likes.addToSet(userId);
+    }
+
+    await item.save();
+    res.json({ liked: !alreadyLiked, likes: item.likes.length });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Like could not be updated" });
+  }
+});
+
+app.post("/get/:id/comments", requireRegularUser, async (req, res) => {
+  try {
+    const text = req.body.text?.trim();
+    if (!text || text.length > 2000) {
+      return res.status(400).json({
+        message: "Comment must be between 1 and 2000 characters",
+      });
+    }
+
+    const item = await news.findById(req.params.id);
+    if (!item) {
+      return res.status(404).json({ message: "News not found" });
+    }
+
+    item.comments.push({ user: req.user.userId, text });
+    await item.save();
+    await item.populate("comments.user", "name");
+
+    res.status(201).json({
+      comment: item.comments[item.comments.length - 1],
+    });
+  } catch (error) {
+    console.log(error);
+    res.status(500).json({ message: "Comment could not be posted" });
+  }
+});
+
+app.patch(
+  "/get/:id/comments/:commentId",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const text = req.body.text?.trim();
+      if (!text || text.length > 2000) {
+        return res.status(400).json({
+          message: "Comment must be between 1 and 2000 characters",
+        });
+      }
+
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+      if (comment.user.toString() !== req.user.userId) {
+        return res.status(403).json({
+          message: "You can only edit your own comments",
+        });
+      }
+
+      comment.text = text;
+      await item.save();
+      await item.populate("comments.user", "name");
+      await item.populate("comments.replies.user", "name");
+      res.json({ comment: item.comments.id(req.params.commentId) });
+    } catch (error) {
+      console.log(error);
+      res.status(500).json({ message: "Comment could not be updated" });
+    }
+  },
+);
+
+app.delete(
+  "/get/:id/comments/:commentId",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+      const isCommentAuthor = comment.user.toString() === req.user.userId;
+      const isPostAuthor =
+        item.createdBy?.toString() === req.user.userId;
+      if (!isCommentAuthor && !isPostAuthor) {
+        return res.status(403).json({
+          message: "Only the comment author or post author can delete it",
+        });
+      }
+
+      item.comments.pull(req.params.commentId);
+      await item.save();
+      res.json({ deleted: true });
+    } catch (error) {
+      console.log(error);
+      res.status(500).json({ message: "Comment could not be deleted" });
+    }
+  },
+);
+
+app.post(
+  "/get/:id/comments/:commentId/like",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+
+      const userId = req.user.userId;
+      const alreadyLiked = comment.likes.some(
+        (likedUserId) => likedUserId.toString() === userId,
+      );
+      if (alreadyLiked) {
+        comment.likes.pull(userId);
+      } else {
+        comment.likes.addToSet(userId);
+      }
+
+      await item.save();
+      res.json({ liked: !alreadyLiked, likes: comment.likes.length });
+    } catch (error) {
+      console.log(error);
+      res.status(500).json({ message: "Comment like could not be updated" });
+    }
+  },
+);
+
+app.post(
+  "/get/:id/comments/:commentId/replies",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const text = req.body.text?.trim();
+      if (!text || text.length > 1000) {
+        return res.status(400).json({
+          message: "Reply must be between 1 and 1000 characters",
+        });
+      }
+
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+
+      const parentReplyId = req.body.parentReplyId || null;
+      if (
+        parentReplyId &&
+        (!mongoose.isValidObjectId(parentReplyId) ||
+          !comment.replies.id(parentReplyId))
+      ) {
+        return res.status(404).json({ message: "Parent reply not found" });
+      }
+
+      comment.replies.push({
+        user: req.user.userId,
+        text,
+        parentReplyId,
+      });
+      await item.save();
+      await item.populate("comments.replies.user", "name");
+
+      const updatedComment = item.comments.id(req.params.commentId);
+      res.status(201).json({
+        reply: updatedComment.replies[updatedComment.replies.length - 1],
+      });
+    } catch (error) {
+      console.log(error);
+      res.status(500).json({ message: "Reply could not be posted" });
+    }
+  },
+);
+
+app.post(
+  "/get/:id/comments/:commentId/replies/:replyId/like",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      const reply = comment?.replies.id(req.params.replyId);
+      if (!reply) {
+        return res.status(404).json({ message: "Reply not found" });
+      }
+
+      const userId = req.user.userId;
+      const alreadyLiked = reply.likes.some(
+        (likedUserId) => likedUserId.toString() === userId,
+      );
+      if (alreadyLiked) {
+        reply.likes.pull(userId);
+      } else {
+        reply.likes.addToSet(userId);
+      }
+
+      await item.save();
+      res.json({ liked: !alreadyLiked, likes: reply.likes.length });
+    } catch (error) {
+      console.log(error);
+      res.status(500).json({ message: "Reply like could not be updated" });
+    }
+  },
+);
+
+app.delete(
+  "/get/:id/comments/:commentId/replies/:replyId",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      const reply = comment?.replies.id(req.params.replyId);
+      if (!reply) {
+        return res.status(404).json({ message: "Reply not found" });
+      }
+      const parentReply = reply.parentReplyId
+        ? comment.replies.id(reply.parentReplyId)
+        : null;
+      const canDelete =
+        reply.user.toString() === req.user.userId ||
+        comment.user.toString() === req.user.userId ||
+        parentReply?.user.toString() === req.user.userId ||
+        item.createdBy?.toString() === req.user.userId;
+      if (!canDelete) {
+        return res.status(403).json({
+          message:
+            "Only the reply author, parent comment author, or post author can delete it",
+        });
+      }
+
+      const parentReplyId = reply.parentReplyId || null;
+      comment.replies.forEach((childReply) => {
+        if (childReply.parentReplyId?.toString() === reply._id.toString()) {
+          childReply.parentReplyId = parentReplyId;
+        }
+      });
+      comment.replies.pull(reply._id);
+      await item.save();
+      await item.populate("comments.user", "name");
+      await item.populate("comments.replies.user", "name");
+      res.json({ comment: item.comments.id(req.params.commentId) });
+    } catch (error) {
+      console.log(error);
+      res.status(500).json({ message: "Reply could not be deleted" });
+    }
+  },
+);
+
+app.post(
+  "/get/:id/comments/:commentId/report",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const reason = req.body.reason?.trim() || "No reason provided";
+      if (reason.length > 500) {
+        return res.status(400).json({ message: "Report reason is too long" });
+      }
+
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      if (!comment) {
+        return res.status(404).json({ message: "Comment not found" });
+      }
+
+      await commentReport.create({
+        news: item._id,
+        commentId: comment._id.toString(),
+        commentText: comment.text,
+        commentOwner: comment.user,
+        reportedBy: req.user.userId,
+        reason,
+        targetType: "comment",
+      });
+      res.status(201).json({ reported: true });
+    } catch (error) {
+      if (error.code === 11000) {
+        return res
+          .status(409)
+          .json({ message: "You already reported this comment" });
+      }
+      console.log(error);
+      res
+        .status(500)
+        .json({ message: "Comment report could not be submitted" });
+    }
+  },
+);
+
+app.post(
+  "/get/:id/comments/:commentId/replies/:replyId/report",
+  requireRegularUser,
+  async (req, res) => {
+    try {
+      const reason = req.body.reason?.trim() || "No reason provided";
+      if (reason.length > 500) {
+        return res.status(400).json({ message: "Report reason is too long" });
+      }
+
+      const item = await news.findById(req.params.id);
+      const comment = item?.comments.id(req.params.commentId);
+      const reply = comment?.replies.id(req.params.replyId);
+      if (!reply) {
+        return res.status(404).json({ message: "Reply not found" });
+      }
+
+      await commentReport.create({
+        news: item._id,
+        commentId: reply._id.toString(),
+        commentText: reply.text,
+        commentOwner: reply.user,
+        reportedBy: req.user.userId,
+        reason,
+        targetType: "reply",
+      });
+      res.status(201).json({ reported: true });
+    } catch (error) {
+      if (error.code === 11000) {
+        return res.status(409).json({ message: "You already reported this reply" });
+      }
+      console.log(error);
+      res.status(500).json({ message: "Reply report could not be submitted" });
+    }
+  },
+);
+
+
+async function connectToMongoDB() {
+  const mongoUri = process.env.MONGO_URI;
+  if (!mongoUri) {
+    throw new Error("MONGO_URI is missing. Add it to backend/.env.");
+  }
+
+  await mongoose.connect(mongoUri);
+  console.log("You successfully connected to MongoDB!");
+}
+
+// Call this only when your application terminates
+async function disconnectFromMongoDB() {
+  await mongoose.connection.close();
+}
+
+connectToMongoDB()
+  .then(() => {
+    app.listen(port, () => {
+      console.log(`Server is running on port ${port}`);
+    });
+  })
+  .catch((error) => {
+    console.error("MongoDB connection failed:", error.message);
+    process.exit(1);
+  });

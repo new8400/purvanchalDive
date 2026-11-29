@@ -1,0 +1,55 @@
+import { memo } from "react";
+import Home from "./component/home";
+import Addnews from "./component/Addnews";
+import Editnews from "./pages/Editnews";
+import NewsDetails from "./pages/NewsDetails";
+import NewsTagResults from "./pages/NewsTagResults";
+import { Route, Routes, Navigate } from "react-router-dom";
+import Header from "./component/header";
+import AdminLogin from "./pages/AdminLogin";
+import AdminPanel from "./pages/AdminPanel";
+import ProtectedRoute from "./component/ProtectedRoute";
+import Signup from "./pages/Signup";
+import UserLogin from "./pages/UserLogin";
+const App = () => {
+  return (
+    <>
+      <Header />
+      <Routes>
+        <Route path="/" element={<Navigate to="/home" replace />} />
+        <Route path="/home" element={<Home />} />
+        <Route path="/tags/:tag" element={<NewsTagResults />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/login" element={<UserLogin />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute requireAdmin>
+              <AdminPanel />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/addnews"
+          element={
+            <ProtectedRoute>
+              <Addnews />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/edit/:id"
+          element={
+            <ProtectedRoute>
+              <Editnews />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/news/:id" element={<NewsDetails />} />
+      </Routes>
+    </>
+  );
+};
+
+export default memo(App);

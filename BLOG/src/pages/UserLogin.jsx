@@ -1,0 +1,65 @@
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { api, clearAdminAuth } from "../lib/auth";
+
+function UserLogin() {
+  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  function handleChange(event) {
+    setFormData((current) => ({
+      ...current,
+      [event.target.name]: event.target.value,
+    }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+
+    try {
+      const response = await api.post("/auth/login", formData);
+      clearAdminAuth();
+      localStorage.setItem("userToken", response.data.token);
+      localStorage.setItem("userData", JSON.stringify(response.data.user));
+      navigate(location.state?.from || "/home", { replace: true });
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Login failed");
+    }
+  }
+
+  return (
+    <main className="admin-auth">
+      <h1>User Login</h1>
+      <form onSubmit={handleSubmit}>
+        <label htmlFor="email">Email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          required
+          value={formData.email}
+          onChange={handleChange}
+        />
+        <label htmlFor="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          required
+          value={formData.password}
+          onChange={handleChange}
+        />
+        {error ? <p role="alert">{error}</p> : null}
+        <button type="submit">Login</button>
+      </form>
+      <p>
+        New user? <Link to="/signup">Create an account</Link>
+      </p>
+    </main>
+  );
+}
+
+export default UserLogin;

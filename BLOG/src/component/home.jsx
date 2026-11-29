@@ -1,0 +1,541 @@
+import { memo, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, isAdminAuthenticated, isUserAuthenticated } from "../lib/auth";
+import { PURVANCHAL_DISTRICTS } from "../lib/cities";
+import { NEWS_CATEGORIES } from "../lib/categories";
+import { getDescriptionWithoutHashtags } from "../lib/hashtags";
+
+function Home({ adminView = false, tagView = false }) {
+  const { tag: routeTag } = useParams();
+  const tagFilter = tagView ? routeTag?.replace(/^#/, "").toLowerCase() : "";
+  const [news, setNews] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedCity, setSelectedCity] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalNews, setTotalNews] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [editingId, setEditingId] = useState(null);
+  const [engagementFeedback, setEngagementFeedback] = useState({});
+  const [editForm, setEditForm] = useState({
+    title: "",
+    ImageURL: "",
+    description: "",
+    category: "",
+    city: "",
+  });
+  const navigate = useNavigate();
+  const pageSize = 6;
+  const currentUser = JSON.parse(localStorage.getItem("userData") || "null");
+  const currentUserId = currentUser?.id || currentUser?._id;
+
+  async function getNews(currentPage = page) {
+    try {
+      const response = await api.get("/get", {
+        params: {
+          page: currentPage,
+          limit: pageSize,
+          search: searchTerm.trim(),
+          city: selectedCity,
+          category: selectedCategory,
+          tag: tagFilter,
+        },
+      });
+
+      setNews(response.data.data);
+      setTotalNews(response.data.total);
+      setTotalPages(response.data.totalPages);
+    } catch (error) {
+      console.log(error);
+    }
+  }
+  async function deleteNews(id) {
+    try {
+      await api.delete(`/delete/${id}`);
+      await getNews(page);
+    } catch (error) {
+      console.log(error);
+    }
+  }
+
+  function editNews(id) {
+    const item = news.find((entry) => entry._id === id);
+    if (!item) return;
+
+    setEditingId(id);
+    setEditForm({
+      title: item.Title || "",
+      ImageURL: item.ImageURL || item.img || "",
+      description: item.Description || "",
+      category: item.Category || "",
+      city: item.city || "",
+    });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditForm({
+      title: "",
+      ImageURL: "",
+      description: "",
+      category: "",
+      city: "",
+    });
+  }
+
+  function handleEditChange(event) {
+    const { name, value } = event.target;
+    setEditForm((current) => ({ ...current, [name]: value }));
+  }
+
+  async function saveEdit(id) {
+    try {
+      const response = await api.put(`/update/${id}`, {
+        title: editForm.title,
+        ImageURL: editForm.ImageURL,
+        description: editForm.description,
+        category: editForm.category,
+        city: editForm.city,
+      });
+
+      setNews((current) =>
+        current.map((item) =>
+          item._id === id ? { ...item, ...response.data } : item,
+        ),
+      );
+      cancelEdit();
+    } catch (error) {
+      console.log(error);
+    }
+  }
+
+  async function toggleLike(item) {
+    if (!currentUserId) return;
+
+    try {
+      const response = await api.post(`/get/${item._id}/like`);
+      setNews((current) =>
+        current.map((entry) => {
+          if (entry._id !== item._id) return entry;
+
+          const likes = entry.likes || [];
+          const updatedLikes = response.data.liked
+            ? [...likes, currentUserId]
+            : likes.filter(
+                (likedUserId) =>
+                  (typeof likedUserId === "string"
+                    ? likedUserId
+                    : likedUserId._id) !== currentUserId,
+              );
+
+          return { ...entry, likes: updatedLikes };
+        }),
+      );
+      setEngagementFeedback((current) => ({ ...current, [item._id]: "" }));
+    } catch (error) {
+      setEngagementFeedback((current) => ({
+        ...current,
+        [item._id]:
+          error.response?.data?.message || "Like could not be updated.",
+      }));
+    }
+  }
+
+  async function shareNews(item) {
+    const url = new URL(`/news/${item._id}`, window.location.origin).toString();
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: item.Title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setEngagementFeedback((current) => ({
+          ...current,
+          [item._id]: "Article link copied.",
+        }));
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        setEngagementFeedback((current) => ({
+          ...current,
+          [item._id]: "Could not share this article.",
+        }));
+      }
+    }
+  }
+
+  useEffect(() => {
+    let isMounted = true;
+
+    api
+      .get("/get", {
+        params: {
+          page,
+          limit: pageSize,
+          search: searchTerm.trim(),
+          city: selectedCity,
+          category: selectedCategory,
+          tag: tagFilter,
+        },
+      })
+      .then((response) => {
+        if (isMounted) {
+          setNews(response.data.data);
+          setTotalNews(response.data.total);
+          setTotalPages(response.data.totalPages);
+        }
+      })
+      .catch((error) => {
+        console.log(error);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [page, searchTerm, selectedCity, selectedCategory, tagFilter]);
+
+  function updateSearchTerm(event) {
+    setSearchTerm(event.target.value);
+    setPage(1);
+  }
+
+  function updateCity(event) {
+    setSelectedCity(event.target.value);
+    setPage(1);
+  }
+
+  function updateCategory(event) {
+    setSelectedCategory(event.target.value);
+    setPage(1);
+  }
+
+  return (
+    <main className="news-page">
+      {tagFilter ? (
+        <Link className="tag-results-back" to="/home">
+          ← All news
+        </Link>
+      ) : null}
+      <h3>{tagFilter ? `News tagged #${tagFilter}` : "News Data"}</h3>
+
+      <label className="search-label" htmlFor="news-search">
+        Search news
+      </label>
+      <input
+        id="news-search"
+        className="news-search"
+        type="search"
+        value={searchTerm}
+        onChange={updateSearchTerm}
+        placeholder="Search by title, description, or city"
+      />
+
+      <div className="news-filters">
+        <div className="filter-field">
+          <label htmlFor="city-filter">City</label>
+          <select id="city-filter" value={selectedCity} onChange={updateCity}>
+            <option value="">All Cities</option>
+            {PURVANCHAL_DISTRICTS.map((district) => (
+              <option key={district} value={district}>
+                {district}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-field">
+          <label htmlFor="category-filter">Category</label>
+          <select
+            id="category-filter"
+            value={selectedCategory}
+            onChange={updateCategory}
+          >
+            <option value="">All Categories</option>
+            {NEWS_CATEGORIES.map((category) => (
+              <option key={category.value} value={category.value}>
+                {category.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <p className="search-status">
+        Showing {news.length} of {totalNews} news items
+      </p>
+
+      <div className="news-grid">
+        {news.map((item) => {
+          const imageUrl = item.ImageURL || item.img;
+
+          return (
+            <article
+              className={`news-card${editingId === item._id ? " is-editing" : ""}`}
+              key={item._id}
+            >
+              {editingId !== item._id ? (
+                <Link
+                  className="news-card-link-overlay"
+                  to={`/news/${item._id}`}
+                  aria-label={`Read ${item.Title}`}
+                />
+              ) : null}
+            {editingId === item._id ? (
+              <div className="news-card-edit-form">
+                <div className="form-group">
+                  <label htmlFor={`edit-title-${item._id}`}>Title</label>
+                  <input
+                    id={`edit-title-${item._id}`}
+                    type="text"
+                    name="title"
+                    value={editForm.title}
+                    onChange={handleEditChange}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`edit-image-${item._id}`}>Image URL</label>
+                  <input
+                    id={`edit-image-${item._id}`}
+                    type="text"
+                    name="ImageURL"
+                    value={editForm.ImageURL}
+                    onChange={handleEditChange}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor={`edit-description-${item._id}`}>
+                    Description
+                  </label>
+                  <textarea
+                    id={`edit-description-${item._id}`}
+                    name="description"
+                    value={editForm.description}
+                    onChange={handleEditChange}
+                    rows="4"
+                  />
+                </div>
+
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor={`edit-category-${item._id}`}>
+                      Category
+                    </label>
+                    <select
+                      id={`edit-category-${item._id}`}
+                      name="category"
+                      value={editForm.category}
+                      onChange={handleEditChange}
+                    >
+                      <option value="">Select Category</option>
+                      {NEWS_CATEGORIES.map((category) => (
+                        <option key={category.value} value={category.value}>
+                          {category.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label htmlFor={`edit-city-${item._id}`}>City</label>
+                    <select
+                      id={`edit-city-${item._id}`}
+                      name="city"
+                      value={editForm.city}
+                      onChange={handleEditChange}
+                    >
+                      <option value="">Select City</option>
+                      {PURVANCHAL_DISTRICTS.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="news-card-actions">
+                  <button
+                    className="news-card-save"
+                    type="button"
+                    onClick={() => saveEdit(item._id)}
+                  >
+                    Save
+                  </button>
+                  <button
+                    className="news-card-cancel"
+                    type="button"
+                    onClick={cancelEdit}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h4>{item.Title}</h4>
+
+                {imageUrl ? (
+                  <img
+                    className="news-card-image"
+                    src={imageUrl}
+                    alt={item.Title}
+                  />
+                ) : null}
+
+                <p className="news-card-summary">
+                  {getDescriptionWithoutHashtags(
+                    item.Description,
+                    item.hashtags,
+                  )}
+                </p>
+                {item.hashtags?.length ? (
+                  <div className="news-card-hashtags">
+                    {item.hashtags.map((tag) => (
+                      <Link
+                        key={tag}
+                        to={`/tags/${encodeURIComponent(tag)}`}
+                        aria-label={`News tagged #${tag}`}
+                      >
+                        #{tag}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="news-card-meta">
+                  <span>{item.Category || "Uncategorized"}</span>
+                  <span>{item.city || "Unknown city"}</span>
+                </div>
+
+                <div className="news-card-engagement">
+                  {isUserAuthenticated() ? (
+                    <button
+                      className={`feed-engagement-button${
+                        item.likes?.some(
+                          (likedUserId) =>
+                            (typeof likedUserId === "string"
+                              ? likedUserId
+                              : likedUserId._id) === currentUserId,
+                        )
+                          ? " is-liked"
+                          : ""
+                      }`}
+                      type="button"
+                      onClick={() => toggleLike(item)}
+                      aria-pressed={Boolean(
+                        item.likes?.some(
+                          (likedUserId) =>
+                            (typeof likedUserId === "string"
+                              ? likedUserId
+                              : likedUserId._id) === currentUserId,
+                        ),
+                      )}
+                    >
+                      {item.likes?.some(
+                        (likedUserId) =>
+                          (typeof likedUserId === "string"
+                            ? likedUserId
+                            : likedUserId._id) === currentUserId,
+                      )
+                        ? "♥ Liked"
+                        : "♡ Like"}{" "}
+                      <span>{item.likes?.length || 0}</span>
+                    </button>
+                  ) : (
+                    <Link
+                      className="feed-engagement-button"
+                      to="/login"
+                      state={{ from: `/news/${item._id}` }}
+                    >
+                      ♡ Like <span>{item.likes?.length || 0}</span>
+                    </Link>
+                  )}
+                  <button
+                    className="feed-engagement-button"
+                    type="button"
+                    onClick={() => shareNews(item)}
+                  >
+                    Share ↗
+                  </button>
+                  <Link
+                    className="feed-engagement-button"
+                    to={`/news/${item._id}#comments`}
+                  >
+                    Comment <span>{item.comments?.length || 0}</span>
+                  </Link>
+                </div>
+                {engagementFeedback[item._id] ? (
+                  <p className="feed-engagement-feedback" role="status">
+                    {engagementFeedback[item._id]}
+                  </p>
+                ) : null}
+
+                <div className="news-card-actions">
+                  <button
+                    className="news-card-read-more"
+                    type="button"
+                    onClick={() => navigate(`/news/${item._id}`)}
+                  >
+                    Read More
+                  </button>
+
+                  {(adminView && isAdminAuthenticated()) ||
+                  (currentUserId &&
+                    item.createdBy &&
+                    item.createdBy.toString() === currentUserId.toString()) ? (
+                    <>
+                      <button type="button" onClick={() => editNews(item._id)}>
+                        Edit
+                      </button>
+                      <button
+                        className="news-card-delete"
+                        type="button"
+                        onClick={() => deleteNews(item._id)}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </>
+            )}
+            </article>
+          );
+        })}
+      </div>
+
+      {news.length === 0 ? (
+        <p>
+          {tagFilter
+            ? `No news found with #${tagFilter}.`
+            : "No news found for the selected filters."}
+        </p>
+      ) : null}
+
+      {totalPages > 1 ? (
+        <nav className="pagination" aria-label="News pages">
+          <button
+            type="button"
+            onClick={() => setPage((currentPage) => currentPage - 1)}
+            disabled={page === 1}
+          >
+            Previous
+          </button>
+          <span>
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage((currentPage) => currentPage + 1)}
+            disabled={page === totalPages}
+          >
+            Next
+          </button>
+        </nav>
+      ) : null}
+    </main>
+  );
+}
+
+export default memo(Home);
