@@ -106,3 +106,10 @@ Run these from `backend/`:
 | --- | --- |
 | `npm run dev` | Start the API with Nodemon |
 | `npm start` | Start the API with Node.js |
+
+
+## News image storage
+
+Uploaded news images are stored in MongoDB Atlas using MongoDB GridFS (the `media.files` and `media.chunks` collections). The `Blog` news document stores the image URL in `ImageURL`; the binary image data is stored in GridFS, not directly inside the news document. Images are served through the backend `/media/:id` endpoint. This avoids relying on Vercel's temporary filesystem.
+
+The upload endpoint accepts JPEG, PNG, GIF, and WebP images up to 4 MB. Ensure the MongoDB Atlas database user has read/write permissions for the database configured in `MONGO_URI`.
