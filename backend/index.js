@@ -7,50 +7,83 @@ const cors = require("cors");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const dns = require("node:dns");
-const fs = require("node:fs");
-const { randomBytes } = require("node:crypto");
 const multer = require("multer");
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 const app = express();
 const port = process.env.PORT || 7000;
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
   throw new Error("JWT_SECRET must be set in the backend environment.");
 }
-const uploadDirectory = process.env.VERCEL
-  ? path.join("/tmp", "purvanchal-dive-uploads")
-  : path.join(__dirname, "uploads");
-const imageExtensions = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/gif": ".gif",
-  "image/webp": ".webp",
-};
-fs.mkdirSync(uploadDirectory, { recursive: true });
 
+const allowedImageTypes = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
+// Keep uploaded image bytes in memory only long enough to write them to MongoDB GridFS.
 const imageUpload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDirectory,
-    filename(req, file, callback) {
-      callback(
-        null,
-        `${randomBytes(16).toString("hex")}${imageExtensions[file.mimetype]}`,
-      );
-    },
-  }),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 4 * 1024 * 1024 },
   fileFilter(req, file, callback) {
-    if (!imageExtensions[file.mimetype]) {
+    if (!allowedImageTypes.has(file.mimetype)) {
       return callback(new Error("Choose a JPEG, PNG, GIF, or WebP image."));
     }
-
     callback(null, true);
   },
 });
 
 app.use(express.json());
 app.use(cors());
-app.use("/uploads", express.static(uploadDirectory));
+
+// Vercel instances are temporary, so persist uploads in MongoDB GridFS rather than local files.
+let mongoConnectionPromise;
+async function connectToMongoDB() {
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+  if (!mongoConnectionPromise) {
+    const mongoUri = process.env.MONGO_URI;
+    if (!mongoUri) {
+      throw new Error("MONGO_URI is missing. Add it to the backend environment.");
+    }
+    mongoConnectionPromise = mongoose.connect(mongoUri).catch((error) => {
+      mongoConnectionPromise = null;
+      throw error;
+    });
+  }
+  await mongoConnectionPromise;
+  return mongoose.connection;
+}
+
+app.use(async (req, res, next) => {
+  try {
+    await connectToMongoDB();
+    next();
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+    res.status(503).json({ message: "Database connection unavailable" });
+  }
+});
+
+function getMediaBucket() {
+  return new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+    bucketName: "media",
+  });
+}
+
+function saveImageToGridFS(file) {
+  return new Promise((resolve, reject) => {
+    const uploadStream = getMediaBucket().openUploadStream(file.originalname, {
+      contentType: file.mimetype,
+      metadata: { originalName: file.originalname },
+    });
+    uploadStream.once("error", reject);
+    uploadStream.once("finish", () => resolve(uploadStream.id));
+    uploadStream.end(file.buffer);
+  });
+}
 
 const newschema = new mongoose.Schema({
   Title: String,
@@ -200,7 +233,7 @@ function handleImageUpload(req, res, next) {
     if (error instanceof multer.MulterError) {
       const message =
         error.code === "LIMIT_FILE_SIZE"
-          ? "Image must be 5 MB or smaller."
+          ? "Image must be 4 MB or smaller."
           : "Image upload failed.";
       return res.status(400).json({ message });
     }
@@ -329,11 +362,45 @@ app.post("/auth/login", async (req, res) => {
   }
 });
 
+// Stream images from MongoDB GridFS. The news document stores only the media URL.
+app.get("/media/:id", async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid media ID" });
+    }
+
+    const fileId = new mongoose.Types.ObjectId(req.params.id);
+    const [file] = await mongoose.connection.db
+      .collection("media.files")
+      .find({ _id: fileId })
+      .limit(1)
+      .toArray();
+
+    if (!file) {
+      return res.status(404).json({ message: "Media not found" });
+    }
+
+    res.set("Content-Type", file.contentType || "application/octet-stream");
+    res.set("Cache-Control", "public, max-age=86400");
+    getMediaBucket().openDownloadStream(fileId)
+      .on("error", (error) => {
+        console.error("GridFS media read failed:", error.message);
+        if (!res.headersSent) res.status(500).end();
+        else res.end();
+      })
+      .pipe(res);
+  } catch (error) {
+    console.error("Media could not be loaded:", error.message);
+    res.status(500).json({ message: "Media could not be loaded" });
+  }
+});
+
 app.post(
   "/post",
   requireUserOrAdmin,
   handleImageUpload,
   async function (req, res) {
+    let uploadedMediaId;
     try {
       const hashtags = normalizeHashtags(req.body.hashtags);
       const description = [
@@ -342,11 +409,16 @@ app.post(
       ]
         .filter(Boolean)
         .join("\n\n");
+
+      if (req.file) {
+        uploadedMediaId = await saveImageToGridFS(req.file);
+      }
+
       const newNews = new news({
         Title: req.body.title,
         Description: description,
-        ImageURL: req.file
-          ? `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`
+        ImageURL: uploadedMediaId
+          ? `https://${req.get("host")}/media/${uploadedMediaId}`
           : req.body.ImageURL || req.body.img,
         hashtags,
         city: req.body.city,
@@ -354,8 +426,20 @@ app.post(
         createdBy: req.user?.userId || null,
       });
       await newNews.save();
-      res.send("user created successfully");
+      res.status(201).json({
+        message: "News added successfully",
+        newsId: newNews._id,
+        ImageURL: newNews.ImageURL,
+      });
     } catch (error) {
+      console.error("News creation failed:", error);
+      if (uploadedMediaId) {
+        try {
+          await getMediaBucket().delete(uploadedMediaId);
+        } catch (cleanupError) {
+          console.error("Unused media cleanup failed:", cleanupError.message);
+        }
+      }
       res.status(500).json({ message: "News could not be created" });
     }
   },
@@ -838,28 +922,18 @@ app.post(
 );
 
 
-async function connectToMongoDB() {
-  const mongoUri = process.env.MONGO_URI;
-  if (!mongoUri) {
-    throw new Error("MONGO_URI is missing. Add it to backend/.env.");
-  }
-
-  await mongoose.connect(mongoUri);
-  console.log("You successfully connected to MongoDB!");
-}
-
-// Call this only when your application terminates
-async function disconnectFromMongoDB() {
-  await mongoose.connection.close();
-}
-
-connectToMongoDB()
-  .then(() => {
-    app.listen(port, () => {
-      console.log(`Server is running on port ${port}`);
+if (process.env.VERCEL) {
+  // Vercel invokes the exported Express app; the database is connected by middleware.
+  module.exports = app;
+} else {
+  connectToMongoDB()
+    .then(() => {
+      app.listen(port, () => {
+        console.log(`Server is running on port ${port}`);
+      });
+    })
+    .catch((error) => {
+      console.error("MongoDB connection failed:", error.message);
+      process.exit(1);
     });
-  })
-  .catch((error) => {
-    console.error("MongoDB connection failed:", error.message);
-    process.exit(1);
-  });
+}
