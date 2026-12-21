@@ -55,6 +55,7 @@ function UserLogin() {
         {error ? <p role="alert">{error}</p> : null}
         <button type="submit">Login</button>
       </form>
+      <p className="auth-forgot"><Link to="/forgot-password">Forgot password?</Link></p>
       <p>
         New user? <Link to="/signup">Create an account</Link>
       </p>
