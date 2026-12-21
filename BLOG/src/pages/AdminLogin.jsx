@@ -43,7 +43,7 @@ function AdminLogin() {
           name="email"
           type="email"
           required
-          value={credentials.username}
+          value={credentials.email}
           onChange={handleChange}
         />
         <label htmlFor="password">Password</label>
