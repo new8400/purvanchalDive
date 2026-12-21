@@ -1,6 +1,10 @@
 import axios from "axios";
 
-export const api = axios.create({ baseURL: "http://localhost:7000" });
+const apiBaseURL = (
+  import.meta.env.VITE_API_URL || "https://purvanchal-dive.vercel.app"
+).replace(/\/+$/, "");
+
+export const api = axios.create({ baseURL: apiBaseURL });
 
 api.interceptors.request.use((config) => {
   const adminToken = localStorage.getItem("adminToken");
