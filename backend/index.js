@@ -12,12 +12,14 @@ const { randomBytes } = require("node:crypto");
 const multer = require("multer");
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const app = express();
-const port = 7000;
+const port = process.env.PORT || 7000;
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) {
   throw new Error("JWT_SECRET must be set in the backend environment.");
 }
-const uploadDirectory = path.join(__dirname, "uploads");
+const uploadDirectory = process.env.VERCEL
+  ? path.join("/tmp", "purvanchal-dive-uploads")
+  : path.join(__dirname, "uploads");
 const imageExtensions = {
   "image/jpeg": ".jpg",
   "image/png": ".png",
