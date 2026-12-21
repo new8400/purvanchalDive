@@ -7,6 +7,7 @@ const cors = require("cors");
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const dns = require("node:dns");
+const crypto = require("node:crypto");
 const multer = require("multer");
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
@@ -147,6 +148,8 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
     password: { type: String, required: true },
+    passwordResetTokenHash: { type: String, default: null },
+    passwordResetExpires: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -325,6 +328,74 @@ app.post("/auth/signup", async (req, res) => {
   } catch (error) {
     console.log(error);
     res.status(500).json({ message: "Signup failed" });
+  }
+});
+
+app.post("/auth/forgot-password", async (req, res) => {
+  const genericMessage = "If an account exists for that email, a password reset link will be sent.";
+  try {
+    const email = req.body.email?.toLowerCase().trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: "Enter a valid email address." });
+    }
+    const account = await user.findOne({ email });
+    if (account) {
+      const resetToken = crypto.randomBytes(32).toString("hex");
+      account.passwordResetTokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+      account.passwordResetExpires = new Date(Date.now() + 15 * 60 * 1000);
+      await account.save();
+
+      const frontendUrl = (process.env.FRONTEND_URL || "https://purvanchal-dive-ugzz.vercel.app").replace(/\/+$/, "");
+      const resetUrl = `${frontendUrl}/reset-password/${resetToken}`;
+      if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+        console.error("Password reset email is not configured (RESEND_API_KEY / EMAIL_FROM).");
+        return res.status(503).json({ message: "Password reset email is temporarily unavailable. Please contact support." });
+      }
+      const mailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: process.env.EMAIL_FROM,
+          to: [account.email],
+          subject: "Reset your Purvanchal Dive password",
+          html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:28px;color:#17221d"><h2>Reset your password</h2><p>Hello ${String(account.name).replace(/[&<>"]/g, "")},</p><p>We received a request to reset your Purvanchal Dive account password.</p><p><a href="${resetUrl}" style="display:inline-block;padding:13px 20px;background:#176b48;color:white;text-decoration:none;border-radius:8px">Reset password</a></p><p>This link expires in 15 minutes and can only be used once. If you did not request this, you can ignore this email.</p></div>`,
+        }),
+      });
+      if (!mailResponse.ok) {
+        const detail = await mailResponse.text();
+        console.error("Password reset email provider error:", detail);
+        return res.status(502).json({ message: "We could not send the reset email right now. Please try again later." });
+      }
+    }
+    return res.json({ message: genericMessage });
+  } catch (error) {
+    console.error("Forgot password failed:", error);
+    return res.status(500).json({ message: "Password reset request could not be processed." });
+  }
+});
+
+app.post("/auth/reset-password/:token", async (req, res) => {
+  try {
+    const password = req.body.password;
+    if (typeof password !== "string" || password.length < 8) {
+      return res.status(400).json({ message: "Use a password with at least 8 characters." });
+    }
+    const tokenHash = crypto.createHash("sha256").update(req.params.token || "").digest("hex");
+    const account = await user.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpires: { $gt: new Date() },
+    });
+    if (!account) {
+      return res.status(400).json({ message: "This reset link is invalid or has expired. Request a new one." });
+    }
+    account.password = await bcrypt.hash(password, 12);
+    account.passwordResetTokenHash = null;
+    account.passwordResetExpires = null;
+    await account.save();
+    return res.json({ message: "Password updated successfully. You can now sign in." });
+  } catch (error) {
+    console.error("Password reset failed:", error);
+    return res.status(500).json({ message: "Password could not be updated." });
   }
 });
 
