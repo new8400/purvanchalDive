@@ -12,7 +12,7 @@ function Addnews() {
     formState: { errors, isSubmitting },
   } = useForm();
   const [submissionError, setSubmissionError] = useState("");
-  const maxImageSize = 5 * 1024 * 1024;
+  const maxImageSize = 4 * 1024 * 1024;
 
   async function onSubmit(data) {
     setSubmissionError("");
@@ -63,7 +63,7 @@ function Addnews() {
                 validate: (files) =>
                   !files?.[0] ||
                   files[0].size <= maxImageSize ||
-                  "Image must be 5 MB or smaller.",
+                  "Image must be 4 MB or smaller.",
               })}
             />
             {errors.image ? (
