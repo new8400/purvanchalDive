@@ -23,9 +23,9 @@ Purvanchal Dive is a local news website for the Purvanchal region of Uttar Prade
 - Node.js and npm (use a Node.js release supported by Vite 8).
 - A running MongoDB instance, or a MongoDB Atlas connection string.
 
-## Configure and run the backend
+## Configure and run the backend locally
 
-In a terminal, from the project root:
+From the project root:
 
 ```powershell
 cd backend
@@ -33,7 +33,7 @@ npm ci
 Copy-Item .env.example .env
 ```
 
-Edit `backend/.env` and set both required variables:
+Set these values in `backend/.env`:
 
 ```dotenv
 MONGO_URI=mongodb://127.0.0.1:27017/purvanchal_dive
@@ -48,19 +48,46 @@ Start the API:
 npm run dev
 ```
 
-The backend listens on `http://localhost:7000`. It must be running for the frontend to load news or use API features.
+The local backend listens on `http://localhost:7000`.
 
-## Configure and run the frontend
+## Configure and run the frontend locally
 
 Open a second terminal at the project root:
 
 ```powershell
 cd BLOG
 npm ci
+Copy-Item .env.example .env
 npm run dev
 ```
 
-Open the local URL printed by Vite (typically `http://localhost:5173`). The frontend API client currently targets `http://localhost:7000`.
+The frontend API client reads `VITE_API_URL`. The committed `BLOG/.env.example` points to the production API by default. For local full-stack development, set it to:
+
+```dotenv
+VITE_API_URL=http://localhost:7000
+```
+
+Open the local URL printed by Vite (typically `http://localhost:5173`).
+
+## Deploy on Vercel
+
+This repository contains two separately deployed Vercel projects:
+
+### Backend project
+
+- Root Directory: `backend`
+- Environment Variables (Production): `MONGO_URI` and `JWT_SECRET`
+- The deployed API base URL is `https://purvanchal-dive.vercel.app`
+
+### Frontend project
+
+- Root Directory: `BLOG`
+- Environment Variable (Production): `VITE_API_URL=https://purvanchal-dive.vercel.app`
+- After changing environment variables, create a new deployment so the Vite build receives the value.
+
+The frontend uses the shared Axios client in `BLOG/src/lib/auth.js` for API requests. It falls back to the production API URL when `VITE_API_URL` is not set.
+
+Configure production CORS on the backend to allow the deployed frontend origin: `https://purvanchal-dive-ugzz.vercel.app`. Keep MongoDB credentials and JWT secrets in Vercel environment settings; never commit real credentials.
 
 ## Useful scripts
 
@@ -79,7 +106,3 @@ Run these from `backend/`:
 | --- | --- |
 | `npm run dev` | Start the API with Nodemon |
 | `npm start` | Start the API with Node.js |
-
-## Deployment notes
-
-The frontend API URL is currently set to `http://localhost:7000` in `BLOG/src/lib/auth.js`. Update it to your deployed API URL when hosting the frontend. Configure production CORS and provide `MONGO_URI` and a strong `JWT_SECRET` through your hosting provider's environment settings; do not commit real credentials.
