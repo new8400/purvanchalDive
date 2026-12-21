@@ -11,6 +11,8 @@ import AdminPanel from "./pages/AdminPanel";
 import ProtectedRoute from "./component/ProtectedRoute";
 import Signup from "./pages/Signup";
 import UserLogin from "./pages/UserLogin";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 const App = () => {
   return (
     <>
@@ -21,6 +23,8 @@ const App = () => {
         <Route path="/tags/:tag" element={<NewsTagResults />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/login" element={<UserLogin />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password/:token" element={<ResetPassword />} />
         <Route path="/admin/login" element={<AdminLogin />} />
         <Route
           path="/admin"
