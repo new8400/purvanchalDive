@@ -93,3 +93,35 @@
  .admin-auth { padding:22px; }
  .pagination { gap:10px; }
 }
+
+
+/* Account recovery and refined authentication screens */
+.admin-auth {
+  width: min(460px, calc(100% - 32px));
+  margin: clamp(42px, 8vh, 90px) auto;
+  padding: clamp(26px, 5vw, 42px);
+  border: 1px solid var(--line, #e5e9e4);
+  border-radius: 24px;
+  background: var(--surface, #fff);
+  box-shadow: 0 24px 70px rgba(19, 49, 35, .10);
+}
+.admin-auth h1 { margin: 0 0 10px; color: var(--ink, #17251d); font-size: clamp(1.8rem, 5vw, 2.35rem); letter-spacing: -.045em; }
+.admin-auth > p { color: var(--muted, #68766e); line-height: 1.65; }
+.admin-auth form { display: grid; gap: 10px; margin-top: 24px; }
+.admin-auth label { margin-top: 7px; color: var(--ink, #17251d); font-size: .9rem; font-weight: 700; }
+.admin-auth input {
+  width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--line, #dce4dd);
+  border-radius: 12px; background: var(--page, #fbfcfa); color: var(--ink, #17251d); outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+.admin-auth input:focus { border-color: #23865b; box-shadow: 0 0 0 4px rgba(35,134,91,.12); }
+.admin-auth button {
+  min-height: 49px; margin-top: 12px; border: 0; border-radius: 12px; background: #176b48;
+  color: white; font-weight: 800; cursor: pointer; transition: transform .2s, background .2s;
+}
+.admin-auth button:hover { background: #10563a; transform: translateY(-1px); }
+.admin-auth a, .auth-forgot a { color: #17734c; font-weight: 700; text-decoration: none; }
+.admin-auth a:hover { text-decoration: underline; }
+.admin-auth [role="alert"] { padding: 11px 13px; border-radius: 10px; background: #fff0ed; color: #a33727; }
+.auth-forgot { margin: 15px 0 4px; text-align: right; font-size: .92rem; }
+@media (max-width: 520px) { .admin-auth { margin: 28px auto; border-radius: 18px; } }
