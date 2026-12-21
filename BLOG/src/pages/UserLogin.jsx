@@ -7,6 +7,7 @@ function UserLogin() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
+  const recoveryMessage = location.state?.recoveryMessage;
 
   function handleChange(event) {
     setFormData((current) => ({
@@ -33,6 +34,7 @@ function UserLogin() {
   return (
     <main className="admin-auth">
       <h1>User Login</h1>
+      {recoveryMessage ? <p className="auth-success" role="status">{recoveryMessage}</p> : null}
       <form onSubmit={handleSubmit}>
         <label htmlFor="email">Email</label>
         <input
