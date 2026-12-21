@@ -267,6 +267,42 @@ function normalizeHashtags(value) {
   ];
 }
 
+app.post("/admin/login", async (req, res) => {
+  try {
+    const email = req.body.email?.toLowerCase().trim();
+    const password = req.body.password;
+    const configuredEmail = process.env.ADMIN_EMAIL?.toLowerCase().trim();
+    const passwordHash = process.env.ADMIN_PASSWORD_HASH;
+
+    if (!configuredEmail || !passwordHash) {
+      console.error("Admin login is not configured. Set ADMIN_EMAIL and ADMIN_PASSWORD_HASH.");
+      return res.status(503).json({ message: "Admin login is not configured on the server." });
+    }
+
+    const emailMatches = Boolean(email && email === configuredEmail);
+    const passwordMatches = typeof password === "string"
+      ? await bcrypt.compare(password, passwordHash)
+      : false;
+
+    if (!emailMatches || !passwordMatches) {
+      return res.status(401).json({ message: "Invalid admin email or password." });
+    }
+
+    const token = jwt.sign(
+      { email: configuredEmail, role: "admin" },
+      jwtSecret,
+      { expiresIn: "2h" },
+    );
+    return res.json({
+      token,
+      admin: { email: configuredEmail, role: "admin" },
+    });
+  } catch (error) {
+    console.error("Admin login failed:", error);
+    return res.status(500).json({ message: "Admin login failed." });
+  }
+});
+
 app.get("/admin/reports", requireAdmin, async (req, res) => {
   try {
     const reports = await commentReport
