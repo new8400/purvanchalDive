@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/auth";
+import GoogleSignIn from "../component/GoogleSignIn";
 
 function Signup() {
   const [formData, setFormData] = useState({
@@ -11,7 +12,7 @@ function Signup() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
 
-  function handleChange(event) {
+  async function handleGoogleCredential(credential) {\n    setError("");\n    try {\n      const response = await api.post("/auth/google", { credential });\n      localStorage.setItem("userToken", response.data.token);\n      localStorage.setItem("userData", JSON.stringify(response.data.user));\n      navigate("/home", { replace: true });\n    } catch (requestError) { setError(requestError.response?.data?.message || "Google sign-up failed."); }\n  }\n\n  function handleChange(event) {
     setFormData((current) => ({
       ...current,
       [event.target.name]: event.target.value,
@@ -33,7 +34,7 @@ function Signup() {
   return (
     <main className="admin-auth">
       <h1>Create Account</h1>
-      <form onSubmit={handleSubmit}>
+      <GoogleSignIn onCredential={handleGoogleCredential} onError={setError} />\n      <div className="auth-divider"><span>or create account with email</span></div>\n      <form onSubmit={handleSubmit}>
         <label htmlFor="name">Name</label>
         <input
           id="name"
