@@ -101,6 +101,12 @@ function Header() {
           </div>
         </nav>
       </div>
+      <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        <Link className={location.pathname === "/home" ? "active" : ""} to="/home"><span>⌂</span>Home</Link>
+        <Link to="/home#news-search"><span>⌕</span>Search</Link>
+        <Link to={isUser || isAdmin ? "/addnews" : "/login"}><span>＋</span>Publish</Link>
+        <Link className={location.pathname === "/profile" ? "active" : ""} to={isUser ? "/profile" : "/login"}><span>◉</span>Profile</Link>
+      </nav>
       <div className="header-rule">
         <span>LOCAL NEWS</span>
         <span>COMMUNITY</span>
