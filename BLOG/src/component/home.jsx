@@ -217,7 +217,8 @@ function Home({ adminView = false, tagView = false }) {
           ← All news
         </Link>
       ) : null}
-      <h3>{tagFilter ? `News tagged #${tagFilter}` : "News Data"}</h3>
+      <h3>{tagFilter ? `News tagged #${tagFilter}` : "Purvanchal की ताज़ा खबरें"}</h3>
+      {!tagFilter && <p className="home-news-subtitle">आपके शहर, आपके क्षेत्र और आपके आसपास की हर ज़रूरी ख़बर — एक ही जगह।</p>}
 
       <label className="search-label" htmlFor="news-search">
         Search news
