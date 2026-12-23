@@ -50,9 +50,6 @@ function Header() {
         </div>
 
         <nav className="nav" aria-label="Main navigation">
-          <Link className="nav-home" to="/home">
-            <span aria-hidden="true">⌂</span> Home
-          </Link>
           <div className="user-menu">
             <button
               type="button"
@@ -85,7 +82,6 @@ function Header() {
                 <div className="menu-divider" />
                 {isUser ? (
                   <>
-                    <Link to="/addnews">＋ Publish a story</Link>
                     <button type="button" onClick={logoutUser}>Sign out</button>
                   </>
                 ) : (
