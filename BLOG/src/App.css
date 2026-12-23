@@ -253,3 +253,29 @@ body {
   body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .mobile-bottom-nav { min-height: 70px; }
 }
+
+
+/* Home navigation belongs after the complete news feed, as the page footer. */
+.mobile-bottom-nav {
+  position: static !important;
+  inset: auto !important;
+  width: 100%;
+  min-height: 76px;
+  margin: 34px 0 0;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  background: var(--surface, #fff);
+  box-shadow: 0 -5px 20px rgba(18, 40, 27, .06);
+}
+body { padding-bottom: 0 !important; }
+@media (max-width: 760px) {
+  .mobile-bottom-nav {
+    position: static !important;
+    inset: auto !important;
+    min-height: 70px;
+    margin-top: 28px;
+  }
+  body { padding-bottom: 0 !important; }
+}
