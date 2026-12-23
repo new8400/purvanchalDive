@@ -10,7 +10,18 @@ function UserLogin() {
   const location = useLocation();
   const recoveryMessage = location.state?.recoveryMessage;
 
-  async function handleGoogleCredential(credential) {\n    setError("");\n    try {\n      const response = await api.post("/auth/google", { credential });\n      clearAdminAuth();\n      localStorage.setItem("userToken", response.data.token);\n      localStorage.setItem("userData", JSON.stringify(response.data.user));\n      navigate("/home", { replace: true });\n    } catch (requestError) { setError(requestError.response?.data?.message || "Google sign-in failed."); }\n  }\n\n  function handleChange(event) {
+  async function handleGoogleCredential(credential) {
+    setError("");
+    try {
+      const response = await api.post("/auth/google", { credential });
+      clearAdminAuth();
+      localStorage.setItem("userToken", response.data.token);
+      localStorage.setItem("userData", JSON.stringify(response.data.user));
+      navigate("/home", { replace: true });
+    } catch (requestError) { setError(requestError.response?.data?.message || "Google sign-in failed."); }
+  }
+
+  function handleChange(event) {
     setFormData((current) => ({
       ...current,
       [event.target.name]: event.target.value,
@@ -36,7 +47,9 @@ function UserLogin() {
     <main className="admin-auth">
       <h1>User Login</h1>
       {recoveryMessage ? <p className="auth-success" role="status">{recoveryMessage}</p> : null}
-      <GoogleSignIn onCredential={handleGoogleCredential} onError={setError} />\n      <div className="auth-divider"><span>or continue with email</span></div>\n      <form onSubmit={handleSubmit}>
+      <GoogleSignIn onCredential={handleGoogleCredential} onError={setError} />
+      <div className="auth-divider"><span>or continue with email</span></div>
+      <form onSubmit={handleSubmit}>
         <label htmlFor="email">Email</label>
         <input
           id="email"
