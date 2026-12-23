@@ -4,6 +4,7 @@ import { api, isAdminAuthenticated, isUserAuthenticated } from "../lib/auth";
 import { PURVANCHAL_DISTRICTS } from "../lib/cities";
 import { NEWS_CATEGORIES } from "../lib/categories";
 import { getDescriptionWithoutHashtags } from "../lib/hashtags";
+import NewsMediaCarousel from "./NewsMediaCarousel";
 
 function Home({ adminView = false, tagView = false }) {
   const { tag: routeTag } = useParams();
@@ -376,13 +377,7 @@ function Home({ adminView = false, tagView = false }) {
               <>
                 <h4>{item.Title}</h4>
 
-                {imageUrl ? (
-                  <img
-                    className="news-card-image"
-                    src={imageUrl}
-                    alt={item.Title}
-                  />
-                ) : null}
+                <NewsMediaCarousel item={item} />
 
                 <p className="news-card-summary">
                   {getDescriptionWithoutHashtags(
