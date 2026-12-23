@@ -531,11 +531,11 @@ function Home({ adminView = false, tagView = false }) {
       ) : null}
     </main>
     {!tagFilter ? (
-      <nav className="mobile-bottom-nav" aria-label="Home page footer navigation">
-        <Link className="active" to="/home"><span>⌂</span>Home</Link>
-        <Link to="/home#news-search"><span>⌕</span>Search</Link>
-        <Link to={isUserAuthenticated() || isAdminAuthenticated() ? "/addnews" : "/login"}><span>＋</span>Publish</Link>
-        <Link to={isUserAuthenticated() ? "/profile" : "/login"}><span>◉</span>Profile</Link>
+      <nav className="mobile-bottom-nav" aria-label="Home page navigation">
+        <Link className="bottom-nav-item active" to="/home"><span className="bottom-nav-icon" aria-hidden="true">⌂</span><span className="bottom-nav-label">Home</span></Link>
+        <Link className="bottom-nav-item" to="/home#news-search"><span className="bottom-nav-icon" aria-hidden="true">⌕</span><span className="bottom-nav-label">Search</span></Link>
+        <Link className="bottom-nav-item bottom-nav-publish" to={isUserAuthenticated() || isAdminAuthenticated() ? "/addnews" : "/login"} aria-label="Publish news"><span className="publish-plus" aria-hidden="true">＋</span><span className="bottom-nav-label">Publish</span></Link>
+        <Link className="bottom-nav-item" to={isUserAuthenticated() ? "/profile" : "/login"}><span className="bottom-nav-icon" aria-hidden="true">☰</span><span className="bottom-nav-label">Profile</span></Link>
       </nav>
     ) : null}
   );
