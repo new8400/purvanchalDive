@@ -530,6 +530,14 @@ function Home({ adminView = false, tagView = false }) {
         </nav>
       ) : null}
     </main>
+    {!tagFilter ? (
+      <nav className="mobile-bottom-nav" aria-label="Home page footer navigation">
+        <Link className="active" to="/home"><span>⌂</span>Home</Link>
+        <Link to="/home#news-search"><span>⌕</span>Search</Link>
+        <Link to={isUserAuthenticated() || isAdminAuthenticated() ? "/addnews" : "/login"}><span>＋</span>Publish</Link>
+        <Link to={isUserAuthenticated() ? "/profile" : "/login"}><span>◉</span>Profile</Link>
+      </nav>
+    ) : null}
   );
 }
 
