@@ -14,6 +14,20 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 const app = express();
 const port = process.env.PORT || 7000;
 const jwtSecret = process.env.JWT_SECRET;
+// Accept the standard backend variable, and the Vite-prefixed alias if it was
+// accidentally configured on the backend project. Multiple IDs may be comma-separated.
+function getGoogleClientIds() {
+  return [...new Set([
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.VITE_GOOGLE_CLIENT_ID,
+  ].filter(Boolean).flatMap(value => value.split(",").map(id => id.trim()).filter(Boolean)))];
+}
+function isGoogleCredentialValid(profile, clientIds) {
+  return clientIds.includes(profile.aud) &&
+    profile.email_verified === "true" &&
+    Boolean(profile.email && profile.sub);
+}
+
 if (!jwtSecret) {
   throw new Error("JWT_SECRET must be set in the backend environment.");
 }
@@ -463,12 +477,12 @@ app.patch("/auth/me", requireRegularUser, async (req, res) => {
 });
 app.post("/auth/google/preview", async (req, res) => {
   try {
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    if (!clientId || !req.body?.credential) return res.status(503).json({ message: "Google sign-in is not configured." });
+    const clientIds = getGoogleClientIds();
+    if (!clientIds.length || !req.body?.credential) return res.status(503).json({ message: "Google sign-in is not configured on the backend. Set GOOGLE_CLIENT_ID to the same Web Client ID used by the frontend." });
     const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(req.body.credential));
     if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
     const profile = await response.json();
-    if (profile.aud !== clientId || profile.email_verified !== "true" || !profile.email || !profile.sub) return res.status(401).json({ message: "Google account could not be verified." });
+    if (!isGoogleCredentialValid(profile, clientIds)) return res.status(401).json({ message: "Google account could not be verified. Check that the backend and frontend use the same Google Web Client ID." });
     res.json({ email: profile.email.toLowerCase(), name: profile.name || "" });
   } catch (error) { res.status(500).json({ message: "Google verification failed." }); }
 });
@@ -477,8 +491,8 @@ app.post("/auth/google/signup", async (req, res) => {
     const { credential, username, password } = req.body || {};
     const cleanUsername = String(username || "").trim().toLowerCase();
     if (!credential || !/^[a-z0-9_]{3,24}$/.test(cleanUsername) || typeof password !== "string" || password.length < 8) return res.status(400).json({ message: "Choose a 3–24 character username and a password of at least 8 characters." });
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    if (!clientId) return res.status(503).json({ message: "Google sign-in is not configured." });
+    const clientIds = getGoogleClientIds();
+    if (!clientIds.length) return res.status(503).json({ message: "Google sign-in is not configured on the backend. Set GOOGLE_CLIENT_ID to the same Web Client ID used by the frontend." });
     const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential));
     if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
     const profile = await response.json();
@@ -499,12 +513,12 @@ app.post("/auth/google/signup", async (req, res) => {
 app.post("/auth/google", async (req, res) => {
   try {
     const credential = req.body?.credential;
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    if (!clientId || typeof credential !== "string") return res.status(503).json({ message: "Google sign-in is not configured." });
+    const clientIds = getGoogleClientIds();
+    if (!clientIds.length || typeof credential !== "string") return res.status(503).json({ message: "Google sign-in is not configured on the backend. Set GOOGLE_CLIENT_ID to the same Web Client ID used by the frontend." });
     const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential));
     if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
     const profile = await response.json();
-    if (profile.aud !== clientId || profile.email_verified !== "true" || !profile.email) return res.status(401).json({ message: "Google account could not be verified." });
+    if (!isGoogleCredentialValid(profile, clientIds)) return res.status(401).json({ message: "Google account could not be verified. Check that the backend and frontend use the same Google Web Client ID." });
     const email = profile.email.toLowerCase();
     let account = await user.findOne({ $or: [{ googleId: profile.sub }, { email }] });
     if (account && account.googleId && account.googleId !== profile.sub) return res.status(409).json({ message: "This email is linked to another sign-in method." });
