@@ -362,29 +362,45 @@ app.patch("/admin/reports/:id", requireAdmin, async (req, res) => {
 
 app.post("/auth/signup", async (req, res) => {
   try {
-    const { name, email, password } = req.body;
-    if (!name || !email || !password || password.length < 6) {
+    const { name, email, password, username } = req.body || {};
+    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const cleanUsername = typeof username === "string" ? username.trim().toLowerCase() : "";
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+        !/^[a-z0-9_]{3,24}$/.test(cleanUsername) ||
+        typeof password !== "string" || password.length < 8) {
       return res.status(400).json({
-        message:
-          "Name, email and a password of at least 6 characters are required",
+        message: "Name, valid email, a 3–24 character username, and a password of at least 8 characters are required.",
       });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
-    const existingUser = await user.findOne({ email: normalizedEmail });
+    const existingUser = await user.findOne({
+      $or: [{ email: normalizedEmail }, { username: cleanUsername }],
+    });
     if (existingUser) {
-      return res.status(409).json({ message: "Email is already registered" });
+      return res.status(409).json({
+        message: existingUser.email === normalizedEmail
+          ? "This email is already registered. Please sign in."
+          : "This username is already taken. Choose another username.",
+      });
     }
 
     const newUser = await user.create({
-      name: name.trim(),
+      name: String(name).trim().slice(0, 80),
       email: normalizedEmail,
+      username: cleanUsername,
       password: await bcrypt.hash(password, 12),
     });
-
     res.status(201).json({ message: "Signup successful", userId: newUser._id });
   } catch (error) {
-    console.log(error);
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0];
+      return res.status(409).json({
+        message: field === "username"
+          ? "This username is already taken. Choose another username."
+          : "This email is already registered. Please sign in.",
+      });
+    }
+    console.error("Signup failed:", error);
     res.status(500).json({ message: "Signup failed" });
   }
 });
