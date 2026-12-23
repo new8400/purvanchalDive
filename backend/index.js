@@ -28,7 +28,7 @@ const allowedImageTypes = new Set([
 // Keep uploaded image bytes in memory only long enough to write them to MongoDB GridFS.
 const imageUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 4 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 10 },
   fileFilter(req, file, callback) {
     if (!allowedImageTypes.has(file.mimetype)) {
       return callback(new Error("Choose a JPEG, PNG, GIF, or WebP image."));
@@ -89,6 +89,7 @@ function saveImageToGridFS(file) {
 const newschema = new mongoose.Schema({
   Title: String,
   ImageURL: String,
+  Media: [{ url: String, mediaType: { type: String, enum: ["image"], default: "image" } }],
   Description: String,
   hashtags: { type: [String], default: [] },
   city: String,
@@ -147,7 +148,10 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
-    password: { type: String, required: true },
+    password: { type: String, default: null },
+    googleId: { type: String, unique: true, sparse: true },
+    avatarUrl: { type: String, default: "" },
+    bio: { type: String, maxlength: 300, default: "" },
     passwordResetTokenHash: { type: String, default: null },
     passwordResetExpires: { type: Date, default: null },
   },
@@ -232,19 +236,15 @@ function requireAdmin(req, res, next) {
 }
 
 function handleImageUpload(req, res, next) {
-  imageUpload.single("image")(req, res, (error) => {
+  imageUpload.fields([{ name: "images", maxCount: 10 }, { name: "image", maxCount: 1 }])(req, res, (error) => {
     if (error instanceof multer.MulterError) {
-      const message =
-        error.code === "LIMIT_FILE_SIZE"
-          ? "Image must be 4 MB or smaller."
-          : "Image upload failed.";
+      const message = error.code === "LIMIT_FILE_SIZE" ? "Each image must be 5 MB or smaller." :
+        error.code === "LIMIT_UNEXPECTED_FILE" ? "A post can contain up to 10 images." : "Image upload failed.";
       return res.status(400).json({ message });
     }
-
-    if (error) {
-      return res.status(400).json({ message: error.message });
-    }
-
+    if (error) return res.status(400).json({ message: error.message });
+    const files = [...(req.files?.images || []), ...(req.files?.image || [])];
+    if (files.length > 10) return res.status(400).json({ message: "A post can contain up to 10 images." });
     next();
   });
 }
@@ -435,6 +435,43 @@ app.post("/auth/reset-password/:token", async (req, res) => {
   }
 });
 
+
+app.get("/auth/me", requireRegularUser, async (req, res) => {
+  try {
+    const account = await user.findById(req.user.userId).select("name email username avatarUrl bio createdAt");
+    if (!account) return res.status(404).json({ message: "Account not found" });
+    const posts = await news.find({ createdBy: account._id }).sort({ createdAt: -1 }).select("Title ImageURL Media Description city Category createdAt");
+    res.json({ user: account, posts });
+  } catch (error) { console.error("Profile load failed:", error); res.status(500).json({ message: "Profile could not be loaded" }); }
+});
+app.patch("/auth/me", requireRegularUser, async (req, res) => {
+  try {
+    const name = typeof req.body.name === "string" ? req.body.name.trim().slice(0, 80) : undefined;
+    const bio = typeof req.body.bio === "string" ? req.body.bio.trim().slice(0, 300) : undefined;
+    const account = await user.findByIdAndUpdate(req.user.userId, { ...(name !== undefined ? { name } : {}), ...(bio !== undefined ? { bio } : {}) }, { new: true, runValidators: true }).select("name email username avatarUrl bio createdAt");
+    if (!account) return res.status(404).json({ message: "Account not found" });
+    res.json({ user: account });
+  } catch (error) { console.error("Profile update failed:", error); res.status(500).json({ message: "Profile could not be updated" }); }
+});
+app.post("/auth/google", async (req, res) => {
+  try {
+    const credential = req.body?.credential;
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId || typeof credential !== "string") return res.status(503).json({ message: "Google sign-in is not configured." });
+    const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential));
+    if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
+    const profile = await response.json();
+    if (profile.aud !== clientId || profile.email_verified !== "true" || !profile.email) return res.status(401).json({ message: "Google account could not be verified." });
+    const email = profile.email.toLowerCase();
+    let account = await user.findOne({ $or: [{ googleId: profile.sub }, { email }] });
+    if (account && account.googleId && account.googleId !== profile.sub) return res.status(409).json({ message: "This email is linked to another sign-in method." });
+    if (!account) account = await user.create({ name: profile.name || email.split("@")[0], email, googleId: profile.sub, avatarUrl: profile.picture || "", password: null });
+    else { account.googleId = profile.sub; if (profile.picture && !account.avatarUrl) account.avatarUrl = profile.picture; await account.save(); }
+    const token = jwt.sign({ userId: account._id.toString(), role: "user" }, jwtSecret, { expiresIn: "2h" });
+    res.json({ token, user: { id: account._id, name: account.name, email: account.email, avatarUrl: account.avatarUrl } });
+  } catch (error) { console.error("Google sign-in failed:", error.message); res.status(500).json({ message: "Google sign-in failed." }); }
+});
+
 app.post("/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -507,45 +544,25 @@ app.post(
   requireUserOrAdmin,
   handleImageUpload,
   async function (req, res) {
-    let uploadedMediaId;
+    const uploadedMediaIds = [];
     try {
       const hashtags = normalizeHashtags(req.body.hashtags);
-      const description = [
-        req.body.description?.trim(),
-        hashtags.map((tag) => `#${tag}`).join(" "),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-
-      if (req.file) {
-        uploadedMediaId = await saveImageToGridFS(req.file);
-      }
-
+      const description = [req.body.description?.trim(), hashtags.map((tag) => `#${tag}`).join(" ")].filter(Boolean).join("\n\n");
+      const files = [...(req.files?.images || []), ...(req.files?.image || [])];
+      for (const file of files) uploadedMediaIds.push(await saveImageToGridFS(file));
+      const media = uploadedMediaIds.map((id) => ({ url: `https://${req.get("host")}/media/${id}`, mediaType: "image" }));
       const newNews = new news({
-        Title: req.body.title,
-        Description: description,
-        ImageURL: uploadedMediaId
-          ? `https://${req.get("host")}/media/${uploadedMediaId}`
-          : req.body.ImageURL || req.body.img,
-        hashtags,
-        city: req.body.city,
-        Category: req.body.category,
+        Title: req.body.title, Description: description,
+        ImageURL: media[0]?.url || req.body.ImageURL || req.body.img || "",
+        Media: media, hashtags, city: req.body.city, Category: req.body.category,
         createdBy: req.user?.userId || null,
       });
       await newNews.save();
-      res.status(201).json({
-        message: "News added successfully",
-        newsId: newNews._id,
-        ImageURL: newNews.ImageURL,
-      });
+      res.status(201).json({ message: "News added successfully", newsId: newNews._id, ImageURL: newNews.ImageURL, Media: newNews.Media });
     } catch (error) {
       console.error("News creation failed:", error);
-      if (uploadedMediaId) {
-        try {
-          await getMediaBucket().delete(uploadedMediaId);
-        } catch (cleanupError) {
-          console.error("Unused media cleanup failed:", cleanupError.message);
-        }
+      for (const id of uploadedMediaIds) {
+        try { await getMediaBucket().delete(id); } catch (cleanupError) { console.error("Media cleanup failed:", cleanupError.message); }
       }
       res.status(500).json({ message: "News could not be created" });
     }
