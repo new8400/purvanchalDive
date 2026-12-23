@@ -166,32 +166,32 @@ function Home({ adminView = false, tagView = false }) {
   }
 
   useEffect(() => {
-    let isMounted = true;
-
-    api
-      .get("/get", {
-        params: {
-          page,
-          limit: pageSize,
-          search: searchTerm.trim(),
-          city: selectedCity,
-          category: selectedCategory,
-          tag: tagFilter,
-        },
-      })
-      .then((response) => {
-        if (isMounted) {
-          setNews(response.data.data);
-          setTotalNews(response.data.total);
-          setTotalPages(response.data.totalPages);
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await api.get("/get", {
+          params: {
+            page, limit: pageSize, search: searchTerm.trim(),
+            city: selectedCity, category: selectedCategory, tag: tagFilter,
+          },
+          signal: controller.signal,
+        });
+        if (active) {
+          setNews(response.data.data || []);
+          setTotalNews(response.data.total || 0);
+          setTotalPages(response.data.totalPages || 0);
         }
-      })
-      .catch((error) => {
-        console.log(error);
-      });
-
+      } catch (error) {
+        if (active && error.name !== "CanceledError" && error.code !== "ERR_CANCELED") {
+          console.error("News feed request failed:", error);
+        }
+      }
+    }, searchTerm ? 320 : 0);
     return () => {
-      isMounted = false;
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
     };
   }, [page, searchTerm, selectedCity, selectedCategory, tagFilter]);
 
