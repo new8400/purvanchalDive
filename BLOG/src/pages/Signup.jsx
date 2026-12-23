@@ -12,7 +12,17 @@ function Signup() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
 
-  async function handleGoogleCredential(credential) {\n    setError("");\n    try {\n      const response = await api.post("/auth/google", { credential });\n      localStorage.setItem("userToken", response.data.token);\n      localStorage.setItem("userData", JSON.stringify(response.data.user));\n      navigate("/home", { replace: true });\n    } catch (requestError) { setError(requestError.response?.data?.message || "Google sign-up failed."); }\n  }\n\n  function handleChange(event) {
+  async function handleGoogleCredential(credential) {
+    setError("");
+    try {
+      const response = await api.post("/auth/google", { credential });
+      localStorage.setItem("userToken", response.data.token);
+      localStorage.setItem("userData", JSON.stringify(response.data.user));
+      navigate("/home", { replace: true });
+    } catch (requestError) { setError(requestError.response?.data?.message || "Google sign-up failed."); }
+  }
+
+  function handleChange(event) {
     setFormData((current) => ({
       ...current,
       [event.target.name]: event.target.value,
@@ -34,7 +44,9 @@ function Signup() {
   return (
     <main className="admin-auth">
       <h1>Create Account</h1>
-      <GoogleSignIn onCredential={handleGoogleCredential} onError={setError} />\n      <div className="auth-divider"><span>or create account with email</span></div>\n      <form onSubmit={handleSubmit}>
+      <GoogleSignIn onCredential={handleGoogleCredential} onError={setError} />
+      <div className="auth-divider"><span>or create account with email</span></div>
+      <form onSubmit={handleSubmit}>
         <label htmlFor="name">Name</label>
         <input
           id="name"
