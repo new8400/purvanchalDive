@@ -553,9 +553,7 @@ function NewsDetails() {
       <Link to="/home">Back to Home</Link>
       <h1>{news.Title}</h1>
 
-      {imageUrl ? (
-        <img className="news-details-image" src={imageUrl} alt={news.Title} />
-      ) : null}
+      <NewsMediaCarousel item={news} />
 
       <div className="news-card-meta">
         <span>{news.Category || "Uncategorized"}</span>
