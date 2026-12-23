@@ -179,3 +179,25 @@
   .mobile-bottom-nav a.active { color:var(--green); }
   :root[data-theme="dark"] .mobile-bottom-nav { background:rgba(22,34,27,.97); border-color:var(--line); }
 }
+
+
+/* Theme-aware components */
+:root[data-theme="dark"] .news-card-actions .news-card-read-more,
+:root[data-theme="dark"] .news-card-meta span { background:#294635; color:#c3f0d2; }
+:root[data-theme="dark"] .news-card-actions .news-card-delete { background:#4b2b2b; color:#ffc0b8; }
+:root[data-theme="dark"] .news-card-actions .news-card-cancel { background:#303d34; color:#e0e9e2; }
+:root[data-theme="dark"] .admin-auth form button,
+:root[data-theme="dark"] .primary-button,
+:root[data-theme="dark"] .news-card button { background:#287a53; color:#fff; }
+:root[data-theme="dark"] .header-rule { color:#d9f1e1; }
+:root[data-theme="dark"] .search-label,
+:root[data-theme="dark"] .filter-field label,
+:root[data-theme="dark"] .form-group label { color:#b5c6ba; }
+:root[data-theme="dark"] .profile-empty { border-color:var(--line); background:var(--surface); }
+:root[data-theme="light"] .news-card:hover { box-shadow:0 18px 42px rgba(20,54,34,.10); }
+:root[data-theme="light"] .admin-auth { background:linear-gradient(160deg,#fff 0%,#f7faf6 100%); }
+.signup-auth .verified-email { display:grid; gap:7px; padding:14px; border:1px solid #8dc6a0; border-radius:13px; background:rgba(40,140,82,.08); }
+.signup-auth .verified-email span { color:var(--green); font-size:11px; font-weight:850; text-transform:uppercase; letter-spacing:.06em; }
+.signup-auth .verified-email strong { color:var(--ink); overflow-wrap:anywhere; }
+.signup-auth .verified-email button { justify-self:start; padding:0; border:0; background:transparent; color:var(--green); font-size:12px; font-weight:800; cursor:pointer; }
+.signup-auth small { color:var(--muted); font-size:11px; }
