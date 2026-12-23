@@ -137,6 +137,13 @@ const newschema = new mongoose.Schema({
     default: null,
   },
 });
+// Feed and profile indexes: keep common filtered/sorted reads off collection scans.
+newschema.index({ _id: -1 });
+newschema.index({ city: 1, _id: -1 });
+newschema.index({ Category: 1, _id: -1 });
+newschema.index({ city: 1, Category: 1, _id: -1 });
+newschema.index({ hashtags: 1, _id: -1 });
+newschema.index({ createdBy: 1, _id: -1 });
 const news = mongoose.model("Blog", newschema);
 const userSchema = new mongoose.Schema(
   {
@@ -561,7 +568,7 @@ app.get("/media/:id", async (req, res) => {
     }
 
     res.set("Content-Type", file.contentType || "application/octet-stream");
-    res.set("Cache-Control", "public, max-age=86400");
+    res.set("Cache-Control", "public, max-age=31536000, immutable");
     getMediaBucket().openDownloadStream(fileId)
       .on("error", (error) => {
         console.error("GridFS media read failed:", error.message);
@@ -635,7 +642,8 @@ app.get("/get", async (req, res) => {
         .select("-comments.replies -comments.reports")
         .sort({ _id: -1 })
         .skip((page - 1) * limit)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
       news.countDocuments(filter),
     ]);
 
