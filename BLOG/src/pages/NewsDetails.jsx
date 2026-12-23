@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, isUserAuthenticated } from "../lib/auth";
 import { getDescriptionWithoutHashtags } from "../lib/hashtags";
+import NewsMediaCarousel from "../component/NewsMediaCarousel";
 
 function getId(value) {
   return String(value?._id ?? value ?? "");
