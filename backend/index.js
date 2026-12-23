@@ -141,6 +141,7 @@ const news = mongoose.model("Blog", newschema);
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
+    username: { type: String, trim: true, lowercase: true, unique: true, sparse: true },
     email: {
       type: String,
       required: true,
@@ -453,6 +454,41 @@ app.patch("/auth/me", requireRegularUser, async (req, res) => {
     res.json({ user: account });
   } catch (error) { console.error("Profile update failed:", error); res.status(500).json({ message: "Profile could not be updated" }); }
 });
+app.post("/auth/google/preview", async (req, res) => {
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId || !req.body?.credential) return res.status(503).json({ message: "Google sign-in is not configured." });
+    const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(req.body.credential));
+    if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
+    const profile = await response.json();
+    if (profile.aud !== clientId || profile.email_verified !== "true" || !profile.email || !profile.sub) return res.status(401).json({ message: "Google account could not be verified." });
+    res.json({ email: profile.email.toLowerCase(), name: profile.name || "" });
+  } catch (error) { res.status(500).json({ message: "Google verification failed." }); }
+});
+app.post("/auth/google/signup", async (req, res) => {
+  try {
+    const { credential, username, password } = req.body || {};
+    const cleanUsername = String(username || "").trim().toLowerCase();
+    if (!credential || !/^[a-z0-9_]{3,24}$/.test(cleanUsername) || typeof password !== "string" || password.length < 8) return res.status(400).json({ message: "Choose a 3–24 character username and a password of at least 8 characters." });
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) return res.status(503).json({ message: "Google sign-in is not configured." });
+    const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential));
+    if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
+    const profile = await response.json();
+    if (profile.aud !== clientId || profile.email_verified !== "true" || !profile.email || !profile.sub) return res.status(401).json({ message: "Google account could not be verified." });
+    const email = profile.email.toLowerCase();
+    const existing = await user.findOne({ $or: [{ email }, { username: cleanUsername }] });
+    if (existing) return res.status(409).json({ message: existing.email === email ? "This Google email already has an account. Please sign in." : "That username is already taken." });
+    const account = await user.create({ name: String(profile.name || cleanUsername).trim().slice(0,80), email, username: cleanUsername, googleId: profile.sub, avatarUrl: profile.picture || "", password: await bcrypt.hash(password,12) });
+    const token = jwt.sign({ userId: account._id.toString(), role: "user" }, jwtSecret, { expiresIn: "2h" });
+    res.status(201).json({ token, user: { id: account._id, name: account.name, email: account.email, username: account.username, avatarUrl: account.avatarUrl } });
+  } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ message: "Email or username is already in use." });
+    console.error("Google account creation failed:", error);
+    res.status(500).json({ message: "Account could not be created." });
+  }
+});
+
 app.post("/auth/google", async (req, res) => {
   try {
     const credential = req.body?.credential;
