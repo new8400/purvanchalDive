@@ -127,3 +127,53 @@ button,.primary-button,.admin-auth form button { transition:background-color .16
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+
+
+/* Modern Purvanchal Dive visual foundation */
+:root {
+  --canvas: #f5f6f2;
+  --page: #f5f6f2;
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --ink: #172820;
+  --muted: #68786e;
+  --line: #e3e9e2;
+  --green: #176b48;
+  --green-dark: #105638;
+  --red: #ad3028;
+  --gold: #d7a94a;
+  --shadow: 0 18px 48px rgba(24, 47, 33, .075);
+  --shadow-hover: 0 24px 60px rgba(24, 47, 33, .13);
+}
+html { background: var(--canvas); }
+body {
+  background:
+    radial-gradient(ellipse at 8% 12%, rgba(215,169,74,.075), transparent 34rem),
+    radial-gradient(ellipse at 92% 38%, rgba(23,107,72,.055), transparent 38rem),
+    var(--canvas);
+  color: var(--ink);
+  font-feature-settings: "kern";
+}
+button, input, textarea, select { accent-color: var(--green); }
+::selection { background: rgba(23,107,72,.18); color: var(--ink); }
+:root[data-theme="dark"] {
+  --canvas: #0e1712;
+  --page: #142019;
+  --paper: #1b2a22;
+  --surface: #1b2a22;
+  --ink: #edf4ef;
+  --muted: #aab9ae;
+  --line: #304237;
+  --green: #82d5a7;
+  --green-dark: #a8e6bf;
+  --red: #e16b60;
+  --gold: #d7b76b;
+  --shadow: 0 18px 48px rgba(0,0,0,.22);
+  --shadow-hover: 0 24px 60px rgba(0,0,0,.34);
+}
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(ellipse at 8% 12%, rgba(215,183,107,.045), transparent 34rem),
+    radial-gradient(ellipse at 92% 38%, rgba(130,213,167,.045), transparent 38rem),
+    var(--canvas);
+}
