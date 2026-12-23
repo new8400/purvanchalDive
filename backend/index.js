@@ -478,7 +478,7 @@ app.post("/auth/login", async (req, res) => {
     const existingUser = await user.findOne({
       email: email?.toLowerCase().trim(),
     });
-    const isPasswordValid = existingUser
+    const isPasswordValid = existingUser && typeof existingUser.password === "string" && typeof password === "string"
       ? await bcrypt.compare(password, existingUser.password)
       : false;
 
