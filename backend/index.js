@@ -496,7 +496,7 @@ app.post("/auth/google/signup", async (req, res) => {
     const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(credential));
     if (!response.ok) return res.status(401).json({ message: "Google credential is invalid." });
     const profile = await response.json();
-    if (profile.aud !== clientId || profile.email_verified !== "true" || !profile.email || !profile.sub) return res.status(401).json({ message: "Google account could not be verified." });
+    if (!isGoogleCredentialValid(profile, clientIds)) return res.status(401).json({ message: "Google account could not be verified. Check that the backend and frontend use the same Google Web Client ID." });
     const email = profile.email.toLowerCase();
     const existing = await user.findOne({ $or: [{ email }, { username: cleanUsername }] });
     if (existing) return res.status(409).json({ message: existing.email === email ? "This Google email already has an account. Please sign in." : "That username is already taken." });
