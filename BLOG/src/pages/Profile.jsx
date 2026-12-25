@@ -3,6 +3,21 @@ import { Link } from "react-router-dom";
 import { api, clearUserAuth } from "../lib/auth";
 
 export default function Profile() {
+  const [drafts,setDrafts]=useState([]);
+  const [draft,setDraft]=useState({title:"",description:"",city:"",category:""});
+  const [draftId,setDraftId]=useState("");
+  const [draftMessage,setDraftMessage]=useState("");
+  async function loadDrafts(){const r=await api.get("/drafts");setDrafts(r.data);}
+  useEffect(()=>{loadDrafts().catch(()=>setDraftMessage("Drafts unavailable."));},[]);
+  async function saveDraft(publish=false){
+    try {
+      const r=draftId ? await api.patch("/drafts/"+draftId,{...draft,publish}) : await api.post("/drafts",draft);
+      if(publish && !draftId){setDraftId(r.data._id);setDraftMessage("Draft saved. Publish now.");}
+      else if(publish){setDraftId("");setDraft({title:"",description:"",city:"",category:""});setDraftMessage("Published.");}
+      else {setDraftId(r.data._id);setDraftMessage("Draft saved.");}
+      await loadDrafts();
+    } catch(e){setDraftMessage(e.response?.data?.message||"Draft could not be saved.");}
+  }
   const [data,setData]=useState(null);
   const [name,setName]=useState("");
   const [bio,setBio]=useState("");
@@ -21,6 +36,14 @@ export default function Profile() {
       <button className="primary-button profile-edit-button" onClick={()=>setEditing(v=>!v)}>{editing?"Cancel":"Edit profile"}</button>
     </section>
     {editing&&<form className="profile-edit-form" onSubmit={save}><label>Name<input value={name} onChange={e=>setName(e.target.value)} maxLength="80" required/></label><label>Bio<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength="300" rows="3"/></label>{error&&<p role="alert">{error}</p>}<button className="primary-button" disabled={saving}>{saving?"Saving…":"Save changes"}</button></form>}
+    <section className="editor-highlights"><h2>Text drafts</h2>
+      <p>Save a draft and return later. Publishing requires title, description, city and category.</p>
+      {drafts.map(d=><button key={d._id} onClick={()=>{setDraftId(d._id);setDraft({title:d.Title||"",description:d.Description||"",city:d.city||"",category:d.Category||""});}}>{d.Title}</button>)}
+      {["title","description","city","category"].map(k=><label key={k}>{k}{k==="description"?<textarea value={draft[k]} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>:<input value={draft[k]} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>}</label>)}
+      <button onClick={()=>saveDraft(false)}>Save draft</button><button onClick={()=>saveDraft(true)}>Publish</button>
+      <button onClick={()=>{setDraftId("");setDraft({title:"",description:"",city:"",category:""});}}>New draft</button>
+      <p role="status">{draftMessage}</p>
+    </section>
     <section className="profile-posts"><div className="profile-section-heading"><h2>Your stories</h2><Link to="/addnews">＋ Publish story</Link></div>
       {data.posts.length===0?<div className="profile-empty">You haven't published any stories yet. <Link to="/addnews">Share your first story</Link>.</div>:<div className="profile-post-grid">{data.posts.map(post=><Link className="profile-post-card" key={post._id} to={"/news/"+post._id}><img src={post.Media?.[0]?.url||post.ImageURL||"https://placehold.co/600x400?text=Purvanchal+Dive"} alt=""/><div><strong>{post.Title}</strong><small>{post.city||"Purvanchal"} · {post.Category||"News"}</small></div></Link>)}</div>}
     </section>
