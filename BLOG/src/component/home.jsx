@@ -500,7 +500,7 @@ function Home({ adminView = false, tagView = false }) {
                     className="feed-engagement-button"
                     to={`/news/${item._id}#comments`}
                   >
-                    Comment <span>{item.comments?.length || 0}</span>
+                    Comment <span>{item.commentCount ?? item.comments?.length ?? 0}</span>
                   </Link>
                 </div>
                 {engagementFeedback[item._id] ? (
