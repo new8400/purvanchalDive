@@ -296,13 +296,15 @@ function Home({ adminView = false, tagView = false }) {
         }}><option value="">All cities</option>{PURVANCHAL_DISTRICTS.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
         <details><summary>Saved stories ({saved.length})</summary>{saved.length ? saved.map(item => <p key={item._id}><Link to={`/news/${item._id}`}>{item.Title}</Link> <button type="button" onClick={() => toggleSaved(item)}>Remove</button></p>) : <p>No saved stories yet.</p>}</details>
       </div>}
+      {!adminView && !tagView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && <section className="pd-city-strip"><h2>City News</h2><div>{["Mau","Varanasi","Gorakhpur","Azamgarh"].filter(city => PURVANCHAL_DISTRICTS.includes(city)).map(city => <button key={city} type="button" onClick={() => {setSelectedCity(city); setPage(1);}}>{city} →</button>)}</div></section>}
+      {!adminView && !tagView && <h2 className="pd-latest">{selectedCity ? `News · ${selectedCity}` : "Latest News"}</h2>}
       <p className="search-status">
         Showing {news.length} of {totalNews} news items
       </p>
 
       {loading && <div className="feed-skeleton" role="status" aria-label="खबरें लोड हो रही हैं"><span /><span /><span /></div>}
       {!loading && feedError && <div className="feed-error" role="alert">खबरें लोड नहीं हो सकीं। <button type="button" onClick={() => setRetry((n) => n + 1)}>फिर कोशिश करें</button></div>}
-      {!adminView && !tagView && <h2 className="pd-latest">Latest News</h2>}
+
       <div className="news-grid">
         {!loading && !feedError && news.map((item, index) => {
           const imageUrl = item.ImageURL || item.img;
