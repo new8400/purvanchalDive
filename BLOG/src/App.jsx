@@ -17,7 +17,7 @@ import ResetPassword from "./pages/ResetPassword";
 import Profile from "./pages/Profile";
 const App = () => {
   const location = useLocation();
-  const showHomeNav = location.pathname === "/" || location.pathname === "/home";
+  const showHomeNav = !location.pathname.startsWith("/admin");
   return (
     <>
       <Header />
@@ -59,10 +59,10 @@ const App = () => {
       </Routes>
       {showHomeNav && (
         <nav className="mobile-bottom-nav" aria-label="Home page navigation">
-          <Link className="bottom-nav-item active" to="/home"><span className="bottom-nav-icon" aria-hidden="true">⌂</span><span className="bottom-nav-label">Home</span></Link>
-          <Link className="bottom-nav-item" to="/home#news-search"><span className="bottom-nav-icon" aria-hidden="true">⌕</span><span className="bottom-nav-label">Search</span></Link>
+          <Link className={`bottom-nav-item ${location.pathname === "/home" && !location.hash ? "active" : ""}`} to="/home"><span className="bottom-nav-icon" aria-hidden="true">⌂</span><span className="bottom-nav-label">Home</span></Link>
+          <Link className={`bottom-nav-item ${location.hash === "#news-search" ? "active" : ""}`} to="/home#news-search"><span className="bottom-nav-icon" aria-hidden="true">⌕</span><span className="bottom-nav-label">Search</span></Link>
           <Link className="bottom-nav-item bottom-nav-publish" to={isUserAuthenticated() || isAdminAuthenticated() ? "/addnews" : "/login"} aria-label="Publish news"><span className="publish-plus" aria-hidden="true">＋</span><span className="bottom-nav-label">Publish</span></Link>
-          <Link className="bottom-nav-item" to={isUserAuthenticated() ? "/profile" : "/login"}><span className="bottom-nav-icon" aria-hidden="true">☰</span><span className="bottom-nav-label">Profile</span></Link>
+          <Link className={`bottom-nav-item ${location.pathname === "/profile" ? "active" : ""}`} to={isUserAuthenticated() ? "/profile" : "/login"}><span className="bottom-nav-icon" aria-hidden="true">☰</span><span className="bottom-nav-label">Profile</span></Link>
         </nav>
       )}
     </>
