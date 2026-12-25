@@ -13,6 +13,8 @@ function Home({ adminView = false, tagView = false }) {
   const [loading, setLoading] = useState(true);
   const [feedError, setFeedError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [highlights, setHighlights] = useState(null);
+  useEffect(() => { let active = true; api.get("/highlights").then(r => { if (active) setHighlights(r.data); }).catch(() => {}); return () => { active = false; }; }, []);
   const [saved, setSaved] = useState(() => {
     try { return JSON.parse(localStorage.getItem("pd-saved") || "[]"); } catch { return []; }
   });
@@ -278,6 +280,11 @@ function Home({ adminView = false, tagView = false }) {
         </div>
       </div>
 
+      {!adminView && !tagView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && highlights && <section className="editor-highlights">
+        {highlights.featured && <p>★ Featured: <Link to={`/news/${highlights.featured._id}`}>{highlights.featured.Title}</Link></p>}
+        {highlights.breaking?.length > 0 && <p><strong>Breaking news</strong> · {highlights.breaking.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title} · </Link>)}</p>}
+        {highlights.trending?.length > 0 && <p><strong>Trending this week</strong> · {highlights.trending.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title} ({x.views}) · </Link>)}</p>}
+      </section>}
       {!adminView && !tagView && <div className="reader-tools">
         <label>Follow city <select value={followCity} onChange={e => {
           const city = e.target.value; setFollowCity(city); localStorage.setItem("pd-follow-city", city); setSelectedCity(city); setPage(1);
