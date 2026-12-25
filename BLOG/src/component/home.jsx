@@ -10,6 +10,9 @@ function Home({ adminView = false, tagView = false }) {
   const { tag: routeTag } = useParams();
   const tagFilter = tagView ? routeTag?.replace(/^#/, "").toLowerCase() : "";
   const [news, setNews] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [feedError, setFeedError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
@@ -167,6 +170,8 @@ function Home({ adminView = false, tagView = false }) {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setFeedError(false);
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -184,8 +189,11 @@ function Home({ adminView = false, tagView = false }) {
         }
       } catch (error) {
         if (active && error.name !== "CanceledError" && error.code !== "ERR_CANCELED") {
+          setFeedError(true);
           console.error("News feed request failed:", error);
         }
+      } finally {
+        if (active) setLoading(false);
       }
     }, searchTerm ? 320 : 0);
     return () => {
@@ -193,7 +201,7 @@ function Home({ adminView = false, tagView = false }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [page, searchTerm, selectedCity, selectedCategory, tagFilter]);
+  }, [page, searchTerm, selectedCity, selectedCategory, tagFilter, retry]);
 
   function updateSearchTerm(event) {
     setSearchTerm(event.target.value);
@@ -266,13 +274,15 @@ function Home({ adminView = false, tagView = false }) {
         Showing {news.length} of {totalNews} news items
       </p>
 
+      {loading && <div className="feed-skeleton" role="status" aria-label="खबरें लोड हो रही हैं"><span /><span /><span /></div>}
+      {!loading && feedError && <div className="feed-error" role="alert">खबरें लोड नहीं हो सकीं। <button type="button" onClick={() => setRetry((n) => n + 1)}>फिर कोशिश करें</button></div>}
       <div className="news-grid">
-        {news.map((item) => {
+        {!loading && !feedError && news.map((item, index) => {
           const imageUrl = item.ImageURL || item.img;
 
           return (
             <article
-              className={`news-card${editingId === item._id ? " is-editing" : ""}`}
+              className={`news-card${index === 0 && page === 1 && !searchTerm && !selectedCity && !selectedCategory && !tagFilter && !adminView ? " feed-lead" : ""}${editingId === item._id ? " is-editing" : ""}`}
               key={item._id}
             >
               {editingId !== item._id ? (
@@ -501,7 +511,7 @@ function Home({ adminView = false, tagView = false }) {
         })}
       </div>
 
-      {news.length === 0 ? (
+      {!loading && !feedError && news.length === 0 ? (
         <p>
           {tagFilter
             ? `No news found with #${tagFilter}.`
