@@ -281,9 +281,14 @@ function Home({ adminView = false, tagView = false }) {
       </div>
 
       {!adminView && !tagView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && highlights && <section className="editor-highlights">
-        {highlights.featured && <p>★ Featured: <Link to={`/news/${highlights.featured._id}`}>{highlights.featured.Title}</Link></p>}
-        {highlights.breaking?.length > 0 && <p><strong>Breaking news</strong> · {highlights.breaking.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title} · </Link>)}</p>}
-        {highlights.trending?.length > 0 && <p><strong>Trending this week</strong> · {highlights.trending.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title} ({x.views}) · </Link>)}</p>}
+        {highlights.breaking?.length > 0 && <div className="pd-breaking"><strong>Breaking</strong><div>{highlights.breaking.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title}</Link>)}</div></div>}
+        <div className="pd-spotlight">
+          {highlights.featured && <Link className="pd-feature" to={`/news/${highlights.featured._id}`}>
+            {(highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url) && <img src={highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url} alt="" />}
+            <div><span>Featured · {highlights.featured.city}</span><h2>{highlights.featured.Title}</h2></div>
+          </Link>}
+          {highlights.trending?.length > 0 && <aside className="pd-trending"><h2>Trending News</h2>{highlights.trending.slice(0,4).map((x,i) => <Link key={x._id} to={`/news/${x._id}`}><b>0{i+1}</b><span>{x.Title}</span></Link>)}</aside>}
+        </div>
       </section>}
       {!adminView && !tagView && <div className="reader-tools">
         <label>Follow city <select value={followCity} onChange={e => {
@@ -297,6 +302,7 @@ function Home({ adminView = false, tagView = false }) {
 
       {loading && <div className="feed-skeleton" role="status" aria-label="खबरें लोड हो रही हैं"><span /><span /><span /></div>}
       {!loading && feedError && <div className="feed-error" role="alert">खबरें लोड नहीं हो सकीं। <button type="button" onClick={() => setRetry((n) => n + 1)}>फिर कोशिश करें</button></div>}
+      {!adminView && !tagView && <h2 className="pd-latest">Latest News</h2>}
       <div className="news-grid">
         {!loading && !feedError && news.map((item, index) => {
           const imageUrl = item.ImageURL || item.img;
