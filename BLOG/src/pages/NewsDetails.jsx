@@ -205,7 +205,7 @@ function NewsDetails() {
 
   async function handleDeleteComment(comment) {
     setActiveCommentOptions(null);
-    if (!window.confirm("Delete this comment and its replies?")) return;
+    if (!window.confirm("Do you really want to delete this comment and its replies?")) return;
 
     try {
       await api.delete(`/get/${id}/comments/${comment._id}`);
@@ -337,7 +337,7 @@ function NewsDetails() {
   }
 
   async function handleDeleteReply(comment, reply) {
-    if (!window.confirm("Delete this reply?")) return;
+    if (!window.confirm("Do you really want to delete this reply?")) return;
 
     try {
       const response = await api.delete(
@@ -819,6 +819,8 @@ function NewsDetails() {
                           Reply
                         </Link>
                       )}
+                      {canDeleteComment && <button type="button" className="comment-option-delete" onClick={() => handleDeleteComment(comment)}>Delete</button>}
+                      {isUserAuthenticated() && <button type="button" disabled={reportedItems.includes(comment._id)} onClick={() => handleReport(comment)}>{reportedItems.includes(comment._id) ? "Reported" : "Report"}</button>}
                     </div>
                     {isReplyFormOpen(comment._id)
                       ? renderReplyForm(comment._id)
