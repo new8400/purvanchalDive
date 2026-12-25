@@ -101,6 +101,10 @@ function saveImageToGridFS(file) {
 }
 
 const newschema = new mongoose.Schema({
+  status: { type: String, enum: ["draft", "published"], default: "published" },
+  featured: { type: Boolean, default: false },
+  breaking: { type: Boolean, default: false },
+  views: { type: Number, default: 0 },
   Title: String,
   ImageURL: String,
   Media: [{ url: String, mediaType: { type: String, enum: ["image"], default: "image" } }],
@@ -649,7 +653,7 @@ app.get("/get", async (req, res) => {
       50,
     );
     const search = req.query.search?.trim();
-    const filter = {};
+    const filter = { status: { $ne: "draft" } };
     const tag = req.query.tag?.replace(/^#/, "").trim().toLowerCase();
 
     if (search) {
@@ -757,7 +761,7 @@ app.put("/update/:id", requireUserOrAdmin, async (req, res) => {
 app.get("/get/:id", async (req, res) => {
   try {
     const data = await news
-      .findById(req.params.id)
+      .findOne({ _id: req.params.id, status: { $ne: "draft" } })
       .select("-comments.reports")
       .populate("comments.user", "name")
       .populate("comments.replies.user", "name");
@@ -766,6 +770,7 @@ app.get("/get/:id", async (req, res) => {
       return res.status(404).json({ message: "News not found" });
     }
 
+    await news.updateOne({ _id: data._id }, { $inc: { views: 1 } });
     res.json(data);
   } catch (error) {
     console.log(error);
@@ -1119,6 +1124,69 @@ app.post(
   },
 );
 
+
+
+app.get("/highlights", async (req, res) => {
+  try {
+    const published = { status: { $ne: "draft" } };
+    const [featured, breaking, trending] = await Promise.all([
+      news.findOne({ ...published, featured: true }).sort({ _id: -1 }).select("Title city Category ImageURL Media").lean(),
+      news.find({ ...published, breaking: true }).sort({ _id: -1 }).limit(5).select("Title").lean(),
+      news.find({ ...published, views: { $gt: 0 }, _id: { $gte: mongoose.Types.ObjectId.createFromTime(Math.floor(Date.now()/1000)-7*86400) } }).sort({ views: -1 }).limit(5).select("Title views").lean()
+    ]);
+    res.json({ featured, breaking, trending });
+  } catch (e) { res.status(500).json({ message: "Highlights unavailable" }); }
+});
+app.get("/admin/overview", requireAdmin, async (req, res) => {
+  try {
+    const published = { status: { $ne: "draft" } };
+    const [stories, users, totals, items] = await Promise.all([
+      news.countDocuments(published), user.countDocuments(),
+      news.aggregate([{ $match: published }, { $group: { _id: null, views: { $sum: "$views" } } }]),
+      news.find(published).sort({ _id: -1 }).limit(100).select("Title featured breaking views").lean()
+    ]);
+    res.json({ stories, users, views: totals[0]?.views || 0, items });
+  } catch (e) { res.status(500).json({ message: "Overview unavailable" }); }
+});
+app.patch("/admin/highlights/:id", requireAdmin, async (req, res) => {
+  try {
+    const changes = {};
+    for (const key of ["featured", "breaking"]) if (typeof req.body[key] === "boolean") changes[key] = req.body[key];
+    const item = await news.findOneAndUpdate({ _id: req.params.id, status: { $ne: "draft" } }, changes, { new: true });
+    if (!item) return res.status(404).json({ message: "Story not found" });
+    if (changes.featured) await news.updateMany({ _id: { $ne: item._id }, featured: true }, { $set: { featured: false } });
+    res.json(item);
+  } catch (e) { res.status(400).json({ message: "Could not update highlights" }); }
+});
+app.get("/drafts", requireRegularUser, async (req, res) => {
+  try { res.json(await news.find({ createdBy: req.user.userId, status: "draft" }).select("Title Description city Category").sort({ _id: -1 })); }
+  catch (e) { res.status(500).json({ message: "Drafts unavailable" }); }
+});
+app.post("/drafts", requireRegularUser, async (req, res) => {
+  try {
+    const clean = v => typeof v === "string" ? v.trim().slice(0, 20000) : "";
+    const item = await news.create({ Title: clean(req.body.title).slice(0,200) || "Untitled draft", Description: clean(req.body.description), city: clean(req.body.city).slice(0,100), Category: clean(req.body.category).slice(0,100), status: "draft", createdBy: req.user.userId });
+    res.status(201).json(item);
+  } catch (e) { res.status(400).json({ message: "Draft could not be saved" }); }
+});
+app.patch("/drafts/:id", requireRegularUser, async (req, res) => {
+  try {
+    const item = await news.findOne({ _id: req.params.id, createdBy: req.user.userId, status: "draft" });
+    if (!item) return res.status(404).json({ message: "Draft not found" });
+    for (const [key, field, max] of [["title","Title",200],["description","Description",20000],["city","city",100],["category","Category",100]]) {
+      if (typeof req.body[key] === "string") item[field] = req.body[key].trim().slice(0,max);
+    }
+    if (req.body.publish === true) {
+      if (!item.Title || item.Title === "Untitled draft" || !item.Description || !item.city || !item.Category) return res.status(400).json({ message: "Title, description, city and category are required." });
+      item.status = "published";
+    }
+    await item.save(); res.json(item);
+  } catch (e) { res.status(400).json({ message: "Draft could not be updated" }); }
+});
+app.delete("/drafts/:id", requireRegularUser, async (req, res) => {
+  try { const r = await news.deleteOne({ _id: req.params.id, createdBy: req.user.userId, status: "draft" }); res.status(r.deletedCount ? 200 : 404).json({ deleted: !!r.deletedCount }); }
+  catch (e) { res.status(400).json({ message: "Draft could not be deleted" }); }
+});
 
 if (process.env.VERCEL) {
   // Vercel invokes the exported Express app; the database is connected by middleware.
