@@ -5,6 +5,16 @@ import { api } from "../lib/auth";
 
 function AdminPanel() {
   const adminUser = JSON.parse(localStorage.getItem("adminUser") || "null");
+  const [overview, setOverview] = useState(null);
+  const [overviewError, setOverviewError] = useState("");
+  useEffect(() => { api.get("/admin/overview").then(r => setOverview(r.data)).catch(() => setOverviewError("Overview unavailable.")); }, []);
+  async function toggleHighlight(item, key) {
+    try {
+      const r = await api.patch(`/admin/highlights/${item._id}`, { [key]: !item[key] });
+      setOverview(v => ({ ...v, items: v.items.map(x => x._id === item._id ? r.data : key === "featured" && r.data.featured ? { ...x, featured: false } : x) }));
+      setOverviewError("");
+    } catch { setOverviewError("Highlight could not be updated."); }
+  }
   const [reports, setReports] = useState([]);
   const [reportError, setReportError] = useState("");
 
@@ -41,6 +51,14 @@ function AdminPanel() {
       <div className="admin-actions">
         <Link to="/addnews">Add News</Link>
       </div>
+      <section className="editor-highlights"><h2>Editorial dashboard</h2>
+        {overviewError && <p role="alert">{overviewError}</p>}
+        {overview && <><p>{overview.stories} stories · {overview.users} users · {overview.views} views</p>
+          <h3>Manage highlights (latest 100)</h3>
+          {overview.items.map(item => <div className="editor-row" key={item._id}><Link to={`/news/${item._id}`}>{item.Title}</Link>
+            <button onClick={() => toggleHighlight(item, "featured")}>{item.featured ? "Unfeature" : "Feature"}</button>
+            <button onClick={() => toggleHighlight(item, "breaking")}>{item.breaking ? "Remove breaking" : "Mark breaking"}</button></div>)}</>}
+      </section>
       <section className="admin-reports" aria-labelledby="reports-heading">
         <div className="admin-reports-heading">
           <h2 id="reports-heading">Comment reports</h2>
