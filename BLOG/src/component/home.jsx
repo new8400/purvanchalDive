@@ -13,6 +13,14 @@ function Home({ adminView = false, tagView = false }) {
   const [loading, setLoading] = useState(true);
   const [feedError, setFeedError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [saved, setSaved] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("pd-saved") || "[]"); } catch { return []; }
+  });
+  const [followCity, setFollowCity] = useState(() => localStorage.getItem("pd-follow-city") || "");
+  function toggleSaved(item) {
+    const next = saved.some(x => x._id === item._id) ? saved.filter(x => x._id !== item._id) : [...saved, { _id:item._id, Title:item.Title, city:item.city, Category:item.Category }];
+    localStorage.setItem("pd-saved", JSON.stringify(next)); setSaved(next);
+  }
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
@@ -270,6 +278,12 @@ function Home({ adminView = false, tagView = false }) {
         </div>
       </div>
 
+      {!adminView && !tagView && <div className="reader-tools">
+        <label>Follow city <select value={followCity} onChange={e => {
+          const city = e.target.value; setFollowCity(city); localStorage.setItem("pd-follow-city", city); setSelectedCity(city); setPage(1);
+        }}><option value="">All cities</option>{PURVANCHAL_DISTRICTS.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+        <details><summary>Saved stories ({saved.length})</summary>{saved.length ? saved.map(item => <p key={item._id}><Link to={`/news/${item._id}`}>{item.Title}</Link> <button type="button" onClick={() => toggleSaved(item)}>Remove</button></p>) : <p>No saved stories yet.</p>}</details>
+      </div>}
       <p className="search-status">
         Showing {news.length} of {totalNews} news items
       </p>
@@ -410,11 +424,13 @@ function Home({ adminView = false, tagView = false }) {
                   </div>
                 ) : null}
                 <div className="news-card-meta">
+                  <span>{Math.max(1, Math.ceil((item.Description || "").trim().split(/\s+/).length / 200))} min read</span>
                   <span>{item.Category || "Uncategorized"}</span>
                   <span>{item.city || "Unknown city"}</span>
                 </div>
 
                 <div className="news-card-engagement">
+                  <button type="button" className="feed-engagement-button" aria-pressed={saved.some(x => x._id === item._id)} onClick={() => toggleSaved(item)}>{saved.some(x => x._id === item._id) ? "★ Saved" : "☆ Save"}</button>
                   {isUserAuthenticated() ? (
                     <button
                       className={`feed-engagement-button${
