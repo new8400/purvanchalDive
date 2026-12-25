@@ -45,11 +45,13 @@ function Header() {
         </Link>
 
         <div className="header-edition" aria-label="Publication description">
-          <span className="edition-kicker">Your region. Your voice.</span>
+          <span className="edition-kicker">{new Intl.DateTimeFormat("hi-IN", { weekday:"long", day:"numeric", month:"long", year:"numeric", timeZone:"Asia/Kolkata" }).format(new Date())}</span>
           <span className="edition-name">THE PURVANCHAL EDITION</span>
         </div>
 
         <nav className="nav" aria-label="Main navigation">
+          <button className="pd-theme-toggle" type="button" aria-label="Toggle color theme" onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}>{theme === "dark" ? "☀" : "☾"}</button>
+          <Link className="pd-profile-link" to={isUser ? "/profile" : "/login"}>Profile</Link>
           <div className="user-menu">
             <button
               type="button"
