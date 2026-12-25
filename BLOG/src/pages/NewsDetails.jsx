@@ -119,6 +119,16 @@ function NewsDetails() {
     };
   }, [id, userData?.id]);
 
+  const [related, setRelated] = useState([]);
+  useEffect(() => {
+    if (!news?.Category) return;
+    let active = true;
+    api.get("/get", { params: { category: news.Category, limit: 6, page: 1 } })
+      .then(r => { if (active) setRelated((r.data.data || []).filter(x => x._id !== id).slice(0, 3)); })
+      .catch(() => { if (active) setRelated([]); });
+    return () => { active = false; };
+  }, [id, news?.Category]);
+
   async function handleLike() {
     setActionError("");
     try {
@@ -836,6 +846,7 @@ function NewsDetails() {
           )}
         </section>
       </section>
+      {related.length > 0 && <section className="related-stories"><h2>Related news</h2><ul>{related.map(item => <li key={item._id}><Link to={`/news/${item._id}`}>{item.Title}</Link> · {item.city}</li>)}</ul></section>}
     </main>
   );
 }
