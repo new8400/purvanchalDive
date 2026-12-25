@@ -671,13 +671,14 @@ app.get("/get", async (req, res) => {
     if (tag) filter.hashtags = tag;
 
     const [data, total] = await Promise.all([
-      news
-        .find(filter)
-        .select("-comments.replies -comments.reports")
-        .sort({ _id: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
+      news.aggregate([
+        { $match: filter },
+        { $sort: { _id: -1 } },
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+        { $addFields: { commentCount: { $size: { $ifNull: ["$comments", []] } } } },
+        { $project: { comments: 0 } },
+      ]),
       news.countDocuments(filter),
     ]);
 
