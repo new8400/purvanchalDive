@@ -190,3 +190,14 @@ button, input, textarea, select { accent-color: var(--green); }
  .feed-skeleton span:first-child { grid-column:1 / -1; min-height:280px; }
 }
 @media(max-width:600px) { .feed-skeleton { grid-template-columns:1fr; } }
+
+.reader-tools,.editor-highlights,.related-stories { width:100%; margin:16px 0; padding:18px; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:18px; }
+.reader-tools,.editor-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.editor-row { padding:10px 0; border-bottom:1px solid var(--line); }
+.editor-row a { flex:1; }
+.editor-highlights a,.related-stories a,.reader-tools a { color:var(--green); }
+.editor-highlights button,.reader-tools button,.reader-tools select,.editor-highlights input,.editor-highlights textarea { padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--page); color:var(--ink); }
+.editor-highlights label { display:block; margin:10px 0; }
+.editor-highlights label input,.editor-highlights textarea { display:block; width:100%; }
+.editor-highlights button,.reader-tools button,.reader-tools summary { cursor:pointer; }
+.editor-highlights p { line-height:1.6; }
