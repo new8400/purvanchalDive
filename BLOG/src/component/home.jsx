@@ -64,6 +64,7 @@ function Home({ adminView = false, tagView = false }) {
     }
   }
   async function deleteNews(id) {
+    if (!window.confirm("Do you really want to delete this post?")) return;
     try {
       await api.delete(`/delete/${id}`);
       await getNews(page);
