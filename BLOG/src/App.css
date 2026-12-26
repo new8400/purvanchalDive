@@ -735,3 +735,10 @@ body, :root[data-theme="dark"] body { background:var(--canvas); }
 @media(min-width:761px) {
  .mobile-bottom-nav { left:50%; right:auto; transform:translateX(-50%); width:min(560px,90%); border:1px solid var(--line); border-bottom:0; border-radius:16px 16px 0 0; }
 }
+
+/* Override legacy four-tab and floating publish rules */
+.mobile-bottom-nav { display:grid!important; grid-template-columns:repeat(5,minmax(0,1fr))!important; align-items:center!important; gap:0!important; min-height:72px!important; padding:6px 8px max(8px,env(safe-area-inset-bottom))!important; }
+.mobile-bottom-nav .bottom-nav-item { position:static!important; height:58px!important; min-height:0!important; width:100%!important; padding:0!important; margin:0!important; gap:3px!important; }
+.mobile-bottom-nav .bottom-nav-icon { display:grid!important; place-items:center!important; width:34px!important; height:34px!important; font-size:23px!important; }
+.mobile-bottom-nav .publish-plus { width:34px!important; height:34px!important; margin:0!important; border:0!important; font-size:24px!important; }
+.mobile-bottom-nav .bottom-nav-label { font-size:clamp(10px,2.7vw,13px)!important; }
