@@ -771,8 +771,10 @@ app.get("/get/:id", async (req, res) => {
       return res.status(404).json({ message: "News not found" });
     }
 
-    await news.updateOne({ _id: data._id }, { $inc: { views: 1 } });
     res.json(data);
+    // Best-effort view counter must not delay the article response.
+    news.updateOne({ _id: data._id }, { $inc: { views: 1 } })
+      .catch(error => console.error("View counter failed:", error));
   } catch (error) {
     console.log(error);
     res.status(500).json({
