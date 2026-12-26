@@ -66,22 +66,6 @@ function Header() {
 
             {menuOpen ? (
               <div className="user-menu-panel" id="account-menu">
-                <div className="menu-heading">Your experience</div>
-                <button
-                  type="button"
-                  aria-pressed={theme === "light"}
-                  onClick={() => setTheme("light")}
-                >
-                  ☀ Light appearance
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={theme === "dark"}
-                  onClick={() => setTheme("dark")}
-                >
-                  ☾ Dark appearance
-                </button>
-                <div className="menu-divider" />
                 {isUser ? (
                   <>
                     <button type="button" onClick={logoutUser}>Sign out</button>
