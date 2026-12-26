@@ -420,33 +420,13 @@ function Home({ adminView = false, tagView = false }) {
 
                 <NewsMediaCarousel item={item} priority={page === 1 && news[0]?._id === item._id} />
 
-                <p className="news-card-summary">
+                <p className="news-card-summary home-card-preview">
                   {getDescriptionWithoutHashtags(
                     item.Description,
                     item.hashtags,
                   )}
                 </p>
-                {item.hashtags?.length ? (
-                  <div className="news-card-hashtags">
-                    {item.hashtags.map((tag) => (
-                      <Link
-                        key={tag}
-                        to={`/tags/${encodeURIComponent(tag)}`}
-                        aria-label={`News tagged #${tag}`}
-                      >
-                        #{tag}
-                      </Link>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="news-card-meta">
-                  <span>{Math.max(1, Math.ceil((item.Description || "").trim().split(/\s+/).length / 200))} min read</span>
-                  <span>{item.Category || "Uncategorized"}</span>
-                  <span>{item.city || "Unknown city"}</span>
-                </div>
-
                 <div className="news-card-engagement">
-                  <button type="button" className="feed-engagement-button" aria-pressed={saved.some(x => x._id === item._id)} onClick={() => toggleSaved(item)}>{saved.some(x => x._id === item._id) ? "★ Saved" : "☆ Save"}</button>
                   {isUserAuthenticated() ? (
                     <button
                       className={`feed-engagement-button${
@@ -489,13 +469,6 @@ function Home({ adminView = false, tagView = false }) {
                       ♡ Like <span>{item.likes?.length || 0}</span>
                     </Link>
                   )}
-                  <button
-                    className="feed-engagement-button"
-                    type="button"
-                    onClick={() => shareNews(item)}
-                  >
-                    Share ↗
-                  </button>
                   <Link
                     className="feed-engagement-button"
                     to={`/news/${item._id}#comments`}
