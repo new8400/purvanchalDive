@@ -285,7 +285,7 @@ function Home({ adminView = false, tagView = false }) {
         {highlights.breaking?.length > 0 && <div className="pd-breaking"><strong>Breaking</strong><div>{highlights.breaking.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title}</Link>)}</div></div>}
         <div className="pd-spotlight">
           {highlights.featured && <Link className="pd-feature" to={`/news/${highlights.featured._id}`}>
-            {(highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url) && <img src={highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url} alt="" />}
+            {(highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url) && <img src={highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url} alt="" loading="eager" fetchPriority="high" decoding="async" />}
             <div><span>Featured · {highlights.featured.city}</span><h2>{highlights.featured.Title}</h2></div>
           </Link>}
           {highlights.trending?.length > 0 && <aside className="pd-trending"><h2>Trending News</h2>{highlights.trending.slice(0,4).map((x,i) => <Link key={x._id} to={`/news/${x._id}`}><b>0{i+1}</b><span>{x.Title}</span></Link>)}</aside>}
@@ -418,7 +418,7 @@ function Home({ adminView = false, tagView = false }) {
               <>
                 <h4>{item.Title}</h4>
 
-                <NewsMediaCarousel item={item} />
+                <NewsMediaCarousel item={item} priority={page === 1 && news[0]?._id === item._id} />
 
                 <p className="news-card-summary">
                   {getDescriptionWithoutHashtags(
