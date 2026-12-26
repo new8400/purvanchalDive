@@ -6,7 +6,7 @@ import { NEWS_CATEGORIES } from "../lib/categories";
 import { getDescriptionWithoutHashtags } from "../lib/hashtags";
 import NewsMediaCarousel from "./NewsMediaCarousel";
 
-function Home({ adminView = false, tagView = false }) {
+function Home({ adminView = false, tagView = false, searchView = false }) {
   const { tag: routeTag } = useParams();
   const tagFilter = tagView ? routeTag?.replace(/^#/, "").toLowerCase() : "";
   const [news, setNews] = useState([]);
@@ -236,9 +236,10 @@ function Home({ adminView = false, tagView = false }) {
           ← All news
         </Link>
       ) : null}
-      <h3>{tagFilter ? `News tagged #${tagFilter}` : "Purvanchal की हर खबर, सबसे पहले!"}</h3>
-      {!tagFilter && <p className="home-news-subtitle">आपके शहर से लेकर पूरे पूर्वांचल तक की ताज़ा खबरें, स्थानीय अपडेट और हर ज़रूरी जानकारी — अब एक ही जगह।</p>}
+      <h3>{searchView ? "Search news" : tagFilter ? `News tagged #${tagFilter}` : "Purvanchal की हर खबर, सबसे पहले!"}</h3>
+      {!tagFilter && !searchView && <p className="home-news-subtitle">आपके शहर से लेकर पूरे पूर्वांचल तक की ताज़ा खबरें, स्थानीय अपडेट और हर ज़रूरी जानकारी — अब एक ही जगह।</p>}
 
+      {(searchView || adminView || tagView) && <>
       <label className="search-label" htmlFor="news-search">
         Search news
       </label>
@@ -281,23 +282,18 @@ function Home({ adminView = false, tagView = false }) {
         </div>
       </div>
 
-      {!adminView && !tagView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && highlights && <section className="editor-highlights">
+      </>}
+      {!adminView && !tagView && !searchView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && highlights && <section className="editor-highlights">
         {highlights.breaking?.length > 0 && <div className="pd-breaking"><strong>Breaking</strong><div>{highlights.breaking.map(x => <Link key={x._id} to={`/news/${x._id}`}>{x.Title}</Link>)}</div></div>}
         <div className="pd-spotlight">
           {highlights.featured && <Link className="pd-feature" to={`/news/${highlights.featured._id}`}>
             {(highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url) && <img src={highlights.featured.ImageURL || highlights.featured.img || highlights.featured.Media?.find(m => m.url && m.mediaType !== "video")?.url} alt="" loading="eager" fetchPriority="high" decoding="async" />}
             <div><span>Featured · {highlights.featured.city}</span><h2>{highlights.featured.Title}</h2></div>
           </Link>}
-          {highlights.trending?.length > 0 && <aside className="pd-trending"><h2>Trending News</h2>{highlights.trending.slice(0,4).map((x,i) => <Link key={x._id} to={`/news/${x._id}`}><b>0{i+1}</b><span>{x.Title}</span></Link>)}</aside>}
+          
         </div>
       </section>}
-      {!adminView && !tagView && <div className="reader-tools">
-        <label>Follow city <select value={followCity} onChange={e => {
-          const city = e.target.value; setFollowCity(city); localStorage.setItem("pd-follow-city", city); setSelectedCity(city); setPage(1);
-        }}><option value="">All cities</option>{PURVANCHAL_DISTRICTS.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
-        <details><summary>Saved stories ({saved.length})</summary>{saved.length ? saved.map(item => <p key={item._id}><Link to={`/news/${item._id}`}>{item.Title}</Link> <button type="button" onClick={() => toggleSaved(item)}>Remove</button></p>) : <p>No saved stories yet.</p>}</details>
-      </div>}
-      {!adminView && !tagView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && <section className="pd-city-strip"><h2>City News</h2><div>{["Mau","Varanasi","Gorakhpur","Azamgarh"].filter(city => PURVANCHAL_DISTRICTS.includes(city)).map(city => <button key={city} type="button" onClick={() => {setSelectedCity(city); setPage(1);}}>{city} →</button>)}</div></section>}
+      {!adminView && !tagView && !searchView && !searchTerm && !selectedCity && !selectedCategory && page === 1 && <section className="pd-city-strip"><h2>City News</h2><div>{["Mau","Varanasi","Gorakhpur","Azamgarh"].filter(city => PURVANCHAL_DISTRICTS.includes(city)).map(city => <button key={city} type="button" onClick={() => {setSelectedCity(city); setPage(1);}}>{city} →</button>)}</div></section>}
       {!adminView && !tagView && <h2 className="pd-latest">{selectedCity ? `News · ${selectedCity}` : "Latest News"}</h2>}
       <p className="search-status">
         Showing {news.length} of {totalNews} news items
